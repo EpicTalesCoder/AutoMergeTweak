@@ -1,37 +1,94 @@
-# AutoMergeTweak (Travel Town QA & Auto-Play Bot)
+# AutoMergeTweak (Mac Brain + iPhone WDA Architecture)
 
-Tweak iOS (Standalone `.dylib` không phụ thuộc `CydiaSubstrate` + gói `.deb`) tích hợp bộ **5 QA & Auto-Play Skills** cho game Merge 7×9 (tối ưu theo kiến trúc **Travel Town `2.12.1841`**).
+Dự án auto-play & RL cho **Travel Town (lưới vuông 7×9)**, chuyển hướng kiến trúc sang **"Máy tính suy nghĩ — Điện thoại chỉ cài app + WDA"**:
 
-## Tải trực tiếp trên điện thoại (iPhone / Safari / GitHub App)
+- **Trên iPhone:** Chỉ cần cài app game bình thường (App Store / IPA) và chạy **WebDriverAgent (WDA)** qua cáp Lightning — **không cần nhúng code suy luận hay sửa IPA game** mỗi khi nâng cấp thuật toán.
+- **Trên máy Mac (`src/ios_merge_bot/`):** Chạy toàn bộ thị giác máy tính (OpenCV + dHash/aHash + Histogram RGB + nhận diện 8 trạng thái ô + Order Bar + Popup Scrim), bộ não ưu tiên & chống lặp (Anti-loop), và sẵn sàng xuất ma trận trạng thái cho mô hình Reinforcement Learning (`export_rl_state`).
 
-👉 **[Nhấn vào đây để mở mục Releases (bản mới nhất)](https://github.com/EpicTalesCoder/AutoMergeTweak/releases/latest)**
+> **Lưu ý:** Phiên bản Tweak nhúng `.dylib`/`.deb` cũ (`v1.0.9`) vẫn được lưu giữ nguyên vẹn trong thư mục `Sources/` và mục [Releases](https://github.com/EpicTalesCoder/AutoMergeTweak/releases) để tham khảo hoặc dùng lại khi cần chạy độc lập trên điện thoại.
 
-Trong mục **Assets** của bản Release mới nhất:
-- **`AutoMerge.dylib`** — Bản standalone không phụ thuộc `CydiaSubstrate`, `LC_ID_DYLIB` chuẩn `@executable_path/Frameworks/AutoMerge.dylib`, dùng inject trực tiếp vào `.ipa` (Sideloadly, ESign, Feather, Azule, Cyan...).
-- **`com.automerge.tweak_1.0.0_iphoneos-arm.deb`** — Dùng cho máy Jailbreak.
-- **`AutoMerge.plist`** — Filter Bundle ID (`io.randomco.travel`).
-- **`AutoMerge-iOS-Build.zip`** — Gói nén toàn bộ các file trên.
+---
 
-## Tính năng & Cơ chế QA đã bổ sung
-- **Ba chế độ hoạt động:**
-  - `Merge`: Chỉ kéo gộp các cặp vật phẩm giống nhau.
-  - `Full Auto`: Tự xử lý Popup → Giao đơn hàng xanh trên Order Bar → Kéo mở khóa ô mạng nhện → Gộp cặp thường → Tap Generator xoay vòng có Cooldown.
-  - `Spam ⚡` *(Mới)*: Bấm nút badge **⚡** cạnh nút tròn nổi (hoặc chọn `Chọn ô ⚡` trong menu) rồi chạm vào ô tia sét bất kỳ trên bàn cờ để tự động spam liên tục **chỉ vào đúng ô đó** (tốc độ xuống tới `0.08s`).
-- **Lưới chuẩn ô vuông 1:1 & Căn chỉnh trực tiếp:** Tự động tính chiều cao 9 hàng theo đúng chiều rộng mỗi ô (`cellH == cellW`) để không bị hụt 1–2mm chiều dọc trên màn hình tỷ lệ 19.5:9, kèm 4 nút `Y− / Y+ / H− / H+` tinh chỉnh trực tiếp khi bật `Grid: ON` (tự lưu).
-- **Bộ lọc đầy đủ:** Bỏ qua ô trống nền cát xen kẽ, Generator tia sét vàng/vàng nhạt/cam (`[69%..97%]`), Bubble viền phản chiếu sáng, ô khóa tối và cặp swap/kẹt (Anti-loop).
-- **Giao diện Mèo nổi & Tay mèo thao tác (`Resources/` + `Sources/AMCatAssets.h`):**
-  - Nút tròn nổi hiển thị icon mặt mèo kích cỡ bong bóng chat (`56×56 pt`), giữ nguyên trạng thái ON/OFF, đếm số lượt & nút nhanh `⚡` / `⚙`.
-  - Khi bot chuẩn bị hoặc thực hiện Click / Drag / Swipe, hiện tay mèo (`cat_paw.png`) kèm đường dẫn nét đứt hồng và vòng gợn khi chạm.
-- **QA Tools trong Menu nổi:** `Grid: ON/OFF` (vẽ lưới 7×9 vuông 1:1 + ô đang khóa `⚡` + Order Bar), `QA HUD: ON/OFF` (hiển thị FPS, Scan ms, số ô theo loại), `Run QA Check`, và ghi log QA vào `Documents/AutoMerge_QA.log`.
+## Kiến trúc mới: Mac Brain $\leftrightarrow$ iPhone WDA
 
-## Bộ 5 Agent Skills (`.agents/skills/`)
-1. `travel-town-il2cpp-mapper`: Đọc `global-metadata.dat` v29/v31 bằng Python (`scripts/inspect_il2cpp.py`) + bản đồ class thực tế `2.12.1841`.
-2. `travel-town-vision-state`: Cảm biến CoreGraphics (dHash/aHash, histogram RGB làm mượt, HSV badge, Order Bar, Popup Scrim).
-3. `travel-town-gameplay-brain`: State Machine ưu tiên thao tác & chống lặp vô hạn.
-4. `travel-town-touch-and-hud`: Giả lập Tap/Double-Tap/Drag/Swipe (`UITouch`/`IOHIDEvent`), Metal `CAMetalLayer` capture, QA HUD & logger.
-5. `travel-town-qa-runner`: Bộ unit test 7 kịch bản QA tự động (`scripts/run_qa_tests.sh`).
+```text
+iPhone (App Travel Town + WDA :8100)
+   ▲   │
+   │   └── Screenshot PNG / MJPEG (:9100) qua Lightning USB (iproxy)
+   │
+   └── W3C Touch Actions (Tap / Drag theo iOS Points đã quy đổi từ Retina Pixels)
+   │
+Mac (Python + OpenCV — src/ios_merge_bot/)
+   ├── wda_client.py  : Chụp ảnh, tự quy đổi pixel Retina <-> iOS point, Tap & Drag
+   ├── vision.py      : Cắt lưới 7×9 (tỷ lệ 1:1), dHash/aHash + RGB Hist, 8 trạng thái ô, Order/Popup
+   ├── brain.py       : State Machine (merge / full_auto / spam_cell), Anti-loop & export_rl_state
+   └── calibrate.py   : Kiểm tra khung lưới & trích xuất ảnh từng ô (tùy chọn template riêng)
+```
 
-## Lưu ý khi tự nhúng vào `.ipa` (Non-Jailbreak)
-1. Đặt file vào đúng `Payload/<TenApp>.app/Frameworks/AutoMerge.dylib` (viết đúng chữ hoa `Frameworks/` và `AutoMerge.dylib`).
-2. Đường dẫn inject vào binary chính là `@executable_path/Frameworks/AutoMerge.dylib`.
-3. **Bắt buộc ký lại (Re-sign)** toàn bộ `.ipa` bằng ESign / Sideloadly / Feather / Scarlet trước khi cài lên iPhone.
+### 3 Chế độ chạy từ Mac (`--mode`)
+1. `full_auto` *(Mặc định)*: `Popup` $\rightarrow$ `Order xanh` $\rightarrow$ `Ghép mở khóa Cobweb` $\rightarrow$ `Ghép cặp thường` $\rightarrow$ `Tap Generator (tia sét ⚡)` xoay vòng khi còn $\ge 2$ ô trống.
+2. `merge`: Chỉ kéo gộp các cặp vật phẩm thường giống nhau.
+3. `spam_cell`: Khóa 1 ô bất kỳ trên lưới (`--spam-cell ROW,COL`) và tap liên tục với tốc độ cao (`0.08s`).
+
+---
+
+## Cài đặt & Kết nối trên máy Mac mới
+
+1. **Clone repo & tạo môi trường Python:**
+   ```bash
+   git clone https://github.com/EpicTalesCoder/AutoMergeTweak.git
+   cd AutoMergeTweak
+   brew install libimobiledevice   # cung cấp lệnh iproxy
+   python3 -m venv .venv
+   .venv/bin/pip install -r requirements.txt
+   ```
+
+2. **Cắm cáp Lightning & chuyển tiếp cổng WDA:**
+   Mở **WebDriverAgent** trên iPhone, sau đó chạy trên Mac:
+   ```bash
+   iproxy 8100 8100
+   # Tùy chọn thêm MJPEG stream nhanh hơn:
+   # iproxy 9100 9100
+   ```
+   Kiểm tra WDA phản hồi:
+   ```bash
+   curl -s http://localhost:8100/status
+   ```
+
+3. **Kiểm tra khớp lưới 7×9 (Calibration):**
+   Mở Travel Town ở màn hình bàn chơi 7×9 trên iPhone, rồi chạy:
+   ```bash
+   PYTHONPATH=src .venv/bin/python -m ios_merge_bot.calibrate --out-config config.local.json
+   ```
+   - Mở `debug/grid_preview.png` để kiểm tra 63 ô vuông có ôm sát bàn cờ chưa.
+   - Nếu bị lệch nhẹ theo dòng máy, tinh chỉnh `--y-ratio` (mặc định `0.262`) hoặc `--aspect-scale` (mặc định `1.0`).
+   - Bot tự nhận diện item bằng `dHash + aHash + Histogram RGB` nên **không cần cắt trước hàng trăm template**; bạn chỉ cần thêm ảnh vào `templates/popups/` nếu gặp popup đặc biệt mà bộ dò scrim tối chưa bắt được.
+
+4. **Chạy thử (`--dry-run`) trước khi điều khiển thật:**
+   ```bash
+   PYTHONPATH=src .venv/bin/python -m ios_merge_bot.bot \
+     --config config.local.json --dry-run --max-steps 5 --debug-dir debug
+   ```
+   Xem `debug/step_0001.png` để chắc chắn mũi tên ghép và trạng thái ô (`ITEM`, `GENERATOR`, `COBWEB`, `BUBBLE`, `LOCKED`) hiển thị đúng.
+
+5. **Chạy thật:**
+   ```bash
+   PYTHONPATH=src .venv/bin/python -m ios_merge_bot.bot \
+     --config config.local.json --mode full_auto --debug-dir debug
+   ```
+
+---
+
+## Agent Skills đi kèm (`.agents/skills/`)
+
+Khi mở repository này bằng Antigravity hoặc AI coding agent khác, hệ thống sẽ tự nhận diện các Skill:
+- **`ios-merge-wda-opencv`** *(Mới)*: Hướng dẫn đầy đủ kiến trúc Mac-Brain + iPhone WDA, quy đổi Retina Pixel $\rightarrow$ iOS Point, calibrate 7×9, anti-loop và tích hợp RL.
+- **`travel-town-vision-state` / `travel-town-gameplay-brain` / `travel-town-il2cpp-mapper` / `travel-town-touch-and-hud` / `travel-town-qa-runner`**: Bộ 5 skill tham khảo logic Travel Town & bản tweak Objective-C gốc (`Sources/`).
+
+---
+
+## Kiểm thử tự động (Offline)
+
+```bash
+PYTHONPATH=src .venv/bin/pytest -v
+```

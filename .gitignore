@@ -1,6 +1,22 @@
+# Python / Mac Brain
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Local calibration / screenshots / runtime debug output
+screenshots/
+debug/
+config.local.json
+
+# Legacy iOS Tweak build outputs
 .theos/
 packages/
 build_output/
-.DS_Store
 *.deb
 *.dylib
+
+# macOS
+.DS_Store

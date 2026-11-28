@@ -1,0 +1,50 @@
+{
+  "wda": {
+    "base_url": "http://localhost:8100",
+    "mjpeg_url": "http://localhost:9100",
+    "use_mjpeg": false,
+    "timeout_sec": 10.0,
+    "drag_duration_sec": 0.30,
+    "drag_hold_sec": 0.05
+  },
+  "grid": {
+    "rows": 9,
+    "cols": 7,
+    "mode": "ratio_square",
+    "board_rect_ratios": [0.015, 0.262, 0.970, 0.585],
+    "use_square_cells": true,
+    "cell_aspect_scale": 1.0,
+    "inner_crop_ratio": 0.72
+  },
+  "vision": {
+    "templates_dir": "templates",
+    "empty_templates_dir": "templates/empty",
+    "use_perceptual_hash": true,
+    "empty_std_threshold": 14.0,
+    "empty_luma_std_threshold": 12.5,
+    "empty_edge_energy_threshold": 6.5,
+    "template_match_threshold": 0.78,
+    "dhash_max_dist": 10,
+    "ahash_max_dist": 10,
+    "combined_hash_max_dist": 18,
+    "hist_overlap_min": 0.72,
+    "color_dist_max": 30.0,
+    "cobweb_hash_max_dist": 8,
+    "cobweb_combined_hash_max_dist": 14,
+    "cobweb_hist_overlap_min": 0.45,
+    "enable_order_detector": true,
+    "enable_popup_scrim_detector": true,
+    "blur_kernel": 0
+  },
+  "actions": {
+    "mode": "full_auto",
+    "spam_cell": null,
+    "min_empty_for_spawn": 2,
+    "generator_buttons_px": [],
+    "popup_dismiss_templates_dir": "templates/popups",
+    "step_delay_sec": 0.35,
+    "after_spawn_delay_sec": 0.45,
+    "spam_delay_sec": 0.08,
+    "max_steps": 0
+  }
+}
