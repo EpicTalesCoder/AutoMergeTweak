@@ -51,6 +51,14 @@ jobs:
           fi
           mkdir -p build_output
           find .theos/obj -maxdepth 3 -name "AutoMerge.dylib" -print -exec cp -v {} build_output/ \;
+          # Đổi LC_ID_DYLIB cho tương thích inject thẳng vào App.app/Frameworks/AutoMerge.dylib (Non-Jailbreak)
+          install_name_tool -id "@executable_path/Frameworks/AutoMerge.dylib" build_output/AutoMerge.dylib
+          ldid -S build_output/AutoMerge.dylib
+          otool -L build_output/AutoMerge.dylib
+          if otool -L build_output/AutoMerge.dylib | grep -qE "CydiaSubstrate|libsubstrate|libroot|ellekit"; then
+            echo "::error::AutoMerge.dylib still links jailbreak runtime libraries!"
+            exit 1
+          fi
           cp -v AutoMerge.plist build_output/
           cp -v packages/*.deb build_output/
           (cd build_output && zip -r AutoMerge-iOS-Build.zip AutoMerge.dylib AutoMerge.plist *.deb)

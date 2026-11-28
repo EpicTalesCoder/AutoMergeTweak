@@ -7,6 +7,10 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = AutoMerge
 
+# Dùng Logos internal generator (ObjC runtime) để KHÔNG phụ thuộc CydiaSubstrate.framework,
+# giúp .dylib chạy độc lập khi inject trực tiếp vào IPA Non-Jailbreak.
+AutoMerge_LOGOS_DEFAULT_GENERATOR = internal
+
 AutoMerge_FILES = \
 	Sources/Tweak.xm \
 	Sources/AMTouchSimulator.m \

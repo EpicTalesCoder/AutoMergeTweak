@@ -155,6 +155,14 @@
 
 - (void)attachAndShowIfNeeded {
     if (self.overlayWindow) {
+        if (@available(iOS 13.0, *)) {
+            if (!self.overlayWindow.windowScene) {
+                UIWindowScene *scene = [self activeForegroundWindowScene];
+                if (scene) {
+                    self.overlayWindow.windowScene = scene;
+                }
+            }
+        }
         self.overlayWindow.hidden = NO;
         return;
     }
