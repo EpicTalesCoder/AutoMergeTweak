@@ -10,10 +10,53 @@
 #import "AMBoardAnalyzer.h"
 #import "AMFloatingMenu.h"
 
-#pragma mark - Metal Frame Capture Support
+#pragma mark - QA File Logger
+
+static dispatch_queue_t sQALogQueue = nil;
+static NSString *sQALogFilePath = nil;
+
+static void AMQALogAppend(NSString *line) {
+    if (!line || !sQALogQueue) return;
+    dispatch_async(sQALogQueue, ^{
+        if (!sQALogFilePath) {
+            NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+            if (docs) {
+                sQALogFilePath = [docs stringByAppendingPathComponent:@"AutoMerge_QA.log"];
+            }
+        }
+        if (!sQALogFilePath) return;
+
+        NSFileManager *fm = [NSFileManager defaultManager];
+        NSDictionary *attrs = [fm attributesOfItemAtPath:sQALogFilePath error:nil];
+        if (attrs && [attrs fileSize] > 512 * 1024) {
+            [fm removeItemAtPath:sQALogFilePath error:nil];
+        }
+
+        NSString *timestamped = [NSString stringWithFormat:@"[%.3f] %@\n",
+                                 [[NSDate date] timeIntervalSince1970],
+                                 line];
+        NSData *data = [timestamped dataUsingEncoding:NSUTF8StringEncoding];
+        if (!data) return;
+
+        if (![fm fileExistsAtPath:sQALogFilePath]) {
+            [data writeToFile:sQALogFilePath atomically:YES];
+        } else {
+            NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:sQALogFilePath];
+            if (fh) {
+                [fh seekToEndOfFile];
+                [fh writeData:data];
+                [fh closeFile];
+            }
+        }
+    });
+}
+
+#pragma mark - Metal Frame Capture & FPS Telemetry
 
 static atomic_bool sMetalCaptureRequested = ATOMIC_VAR_INIT(false);
 static __weak CAMetalLayer *sLastMetalLayer = nil;
+static CFTimeInterval sLastCommitTimestamp = 0.0;
+static _Atomic(double) sMeasuredFPS = 60.0;
 
 typedef void (^AMMetalFrameCallback)(UIImage * _Nullable image);
 static AMMetalFrameCallback sPendingMetalCallback = nil;
@@ -180,6 +223,17 @@ static void am_commit(id self, SEL _cmd) {
         }
     }
 
+    CFTimeInterval now = CACurrentMediaTime();
+    if (sLastCommitTimestamp > 0.0) {
+        CFTimeInterval dt = now - sLastCommitTimestamp;
+        if (dt > 0.002 && dt < 0.5) {
+            double instFPS = 1.0 / dt;
+            double prevFPS = atomic_load(&sMeasuredFPS);
+            atomic_store(&sMeasuredFPS, prevFPS * 0.85 + instFPS * 0.15);
+        }
+    }
+    sLastCommitTimestamp = now;
+
     if (orig_commit) {
         orig_commit(self, _cmd);
     }
@@ -310,10 +364,10 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     }];
 }
 
-- (void)captureGameScreenWithCompletion:(void (^)(UIImage * _Nullable image, CGSize viewportSize))completion {
+- (void)captureGameScreenWithCompletion:(void (^)(UIImage * _Nullable image, CGSize viewportSize, BOOL usedMetal))completion {
     UIWindow *gameWindow = [[AMTouchSimulator sharedSimulator] activeGameWindow];
     if (!gameWindow) {
-        completion(nil, CGSizeZero);
+        completion(nil, CGSizeZero, NO);
         return;
     }
 
@@ -322,35 +376,34 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 
     if (metalLayer != nil && orig_commit != NULL) {
         __block BOOL finished = NO;
-        void (^finishOnce)(UIImage * _Nullable) = ^(UIImage * _Nullable img) {
+        void (^finishOnce)(UIImage * _Nullable, BOOL) = ^(UIImage * _Nullable img, BOOL isMetal) {
             if (finished) return;
             finished = YES;
             UIImage *finalImage = img ?: [self captureUIKitWindowFallback:gameWindow];
-            completion(finalImage, viewportSize);
+            completion(finalImage, viewportSize, (img != nil && isMetal));
         };
 
         dispatch_sync(sMetalCaptureLockQueue, ^{
             sPendingMetalCallback = ^(UIImage * _Nullable metalImg) {
-                finishOnce(metalImg);
+                finishOnce(metalImg, YES);
             };
         });
         atomic_store(&sMetalCaptureRequested, true);
 
-        // Nếu game đang tạm dừng render Metal quá 180ms, tự động fallback sang UIKit snapshot
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.18 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
             if (!finished) {
                 atomic_store(&sMetalCaptureRequested, false);
                 dispatch_sync(sMetalCaptureLockQueue, ^{
                     sPendingMetalCallback = nil;
                 });
-                finishOnce(nil);
+                finishOnce(nil, NO);
             }
         });
         return;
     }
 
     UIImage *fallbackImg = [self captureUIKitWindowFallback:gameWindow];
-    completion(fallbackImg, viewportSize);
+    completion(fallbackImg, viewportSize, NO);
 }
 
 - (void)scheduleNextCycleWithDelay:(NSTimeInterval)delay token:(NSUInteger)token {
@@ -366,12 +419,17 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     if (!self.isRunning || self.sessionToken != token || self.cycleInProgress) return;
     self.cycleInProgress = YES;
 
-    [self.floatingMenu updateWithStatusText:@"Scanning board..."
+    double currentFPS = atomic_load(&sMeasuredFPS);
+    [self.floatingMenu updateWithStatusText:@"Scanning..."
                                 mergedCount:self.analyzer.mergedCount
+                                ordersCount:self.analyzer.ordersCompletedCount
+                               genTapsCount:self.analyzer.generatorTapsCount
                                blockedCount:self.analyzer.antiLoopBlockCount
+                                        fps:currentFPS
                                  scanResult:nil];
 
-    [self captureGameScreenWithCompletion:^(UIImage * _Nullable image, CGSize viewportSize) {
+    [self captureGameScreenWithCompletion:^(UIImage * _Nullable image, CGSize viewportSize, BOOL usedMetal) {
+        (void)usedMetal;
         if (!self.isRunning || self.sessionToken != token) {
             self.cycleInProgress = NO;
             return;
@@ -381,7 +439,10 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
             self.cycleInProgress = NO;
             [self.floatingMenu updateWithStatusText:@"Waiting for frame..."
                                         mergedCount:self.analyzer.mergedCount
+                                        ordersCount:self.analyzer.ordersCompletedCount
+                                       genTapsCount:self.analyzer.generatorTapsCount
                                        blockedCount:self.analyzer.antiLoopBlockCount
+                                                fps:atomic_load(&sMeasuredFPS)
                                          scanResult:nil];
             [self scheduleNextCycleWithDelay:MAX(0.30, self.scanDelay) token:token];
             return;
@@ -398,43 +459,84 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                     return;
                 }
 
-                AMMergeMove *move = scanResult.suggestedMove;
-                if (!move) {
+                double fpsNow = atomic_load(&sMeasuredFPS);
+                AMGameplayAction *action = scanResult.recommendedAction;
+
+                if (!action || action.type == AMActionNone) {
                     self.cycleInProgress = NO;
                     NSString *msg = scanResult.previousDragSwappedOrBlocked
-                        ? @"Anti-loop skipped • No pairs"
-                        : [NSString stringWithFormat:@"No pairs (%ld items)", (long)scanResult.itemCount];
+                        ? @"Anti-loop • Idle"
+                        : [NSString stringWithFormat:@"Idle (E:%ld I:%ld)", (long)scanResult.emptyCount, (long)scanResult.itemCount];
                     [self.floatingMenu updateWithStatusText:msg
                                                 mergedCount:self.analyzer.mergedCount
+                                                ordersCount:self.analyzer.ordersCompletedCount
+                                               genTapsCount:self.analyzer.generatorTapsCount
                                                blockedCount:self.analyzer.antiLoopBlockCount
+                                                        fps:fpsNow
                                                  scanResult:scanResult];
                     [self scheduleNextCycleWithDelay:MAX(0.35, self.scanDelay) token:token];
                     return;
                 }
 
-                NSInteger srcR = move.sourceIndex / kAMBoardCols + 1;
-                NSInteger srcC = move.sourceIndex % kAMBoardCols + 1;
-                NSInteger dstR = move.destinationIndex / kAMBoardCols + 1;
-                NSInteger dstC = move.destinationIndex % kAMBoardCols + 1;
-                NSString *dragMsg = [NSString stringWithFormat:@"Drag (%ld,%ld)→(%ld,%ld)",
-                                     (long)srcR, (long)srcC, (long)dstR, (long)dstC];
+                [self.analyzer recordAttemptedAction:action fromScanResult:scanResult];
 
-                [self.floatingMenu updateWithStatusText:dragMsg
+                if (action.type == AMActionMergeDrag && action.mergeMove) {
+                    AMMergeMove *move = action.mergeMove;
+                    NSInteger srcR = move.sourceIndex / kAMBoardCols + 1;
+                    NSInteger srcC = move.sourceIndex % kAMBoardCols + 1;
+                    NSInteger dstR = move.destinationIndex / kAMBoardCols + 1;
+                    NSInteger dstC = move.destinationIndex % kAMBoardCols + 1;
+                    NSString *dragMsg = [NSString stringWithFormat:@"%@ (%ld,%ld)->(%ld,%ld)",
+                                         move.isCobwebUnlock ? @"Unlock" : @"Merge",
+                                         (long)srcR, (long)srcC, (long)dstR, (long)dstC];
+
+                    AMQALogAppend([NSString stringWithFormat:@"ACTION %@ | scan=%.1fms | fps=%.1f | E=%ld I=%ld",
+                                   dragMsg, scanResult.analysisDurationMs, fpsNow,
+                                   (long)scanResult.emptyCount, (long)scanResult.itemCount]);
+
+                    [self.floatingMenu updateWithStatusText:dragMsg
+                                                mergedCount:self.analyzer.mergedCount
+                                                ordersCount:self.analyzer.ordersCompletedCount
+                                               genTapsCount:self.analyzer.generatorTapsCount
+                                               blockedCount:self.analyzer.antiLoopBlockCount
+                                                        fps:fpsNow
+                                                 scanResult:scanResult];
+
+                    [[AMTouchSimulator sharedSimulator] performDragFromPoint:move.sourcePoint
+                                                                     toPoint:move.destinationPoint
+                                                                    duration:0.26
+                                                                  completion:^(BOOL completed) {
+                        (void)completed;
+                        self.cycleInProgress = NO;
+                        if (!self.isRunning || self.sessionToken != token) return;
+                        [self scheduleNextCycleWithDelay:self.scanDelay token:token];
+                    }];
+                    return;
+                }
+
+                NSString *tapLabel = action.reason ?: @"Tap";
+                if (action.type == AMActionTapGenerator && action.targetCellIndex >= 0) {
+                    NSInteger r = action.targetCellIndex / kAMBoardCols + 1;
+                    NSInteger c = action.targetCellIndex % kAMBoardCols + 1;
+                    tapLabel = [NSString stringWithFormat:@"Tap Gen (%ld,%ld)", (long)r, (long)c];
+                }
+
+                AMQALogAppend([NSString stringWithFormat:@"ACTION %@ (%.0f,%.0f) | scan=%.1fms | fps=%.1f | E=%ld",
+                               tapLabel, action.targetPoint.x, action.targetPoint.y,
+                               scanResult.analysisDurationMs, fpsNow, (long)scanResult.emptyCount]);
+
+                [self.floatingMenu updateWithStatusText:tapLabel
                                             mergedCount:self.analyzer.mergedCount
+                                            ordersCount:self.analyzer.ordersCompletedCount
+                                           genTapsCount:self.analyzer.generatorTapsCount
                                            blockedCount:self.analyzer.antiLoopBlockCount
+                                                    fps:fpsNow
                                              scanResult:scanResult];
 
-                // Lưu thông tin cặp kéo để chu kỳ sau kiểm tra có bị swap/đứng yên hay không
-                [self.analyzer recordAttemptedMove:move fromScanResult:scanResult];
-
-                [[AMTouchSimulator sharedSimulator] performDragFromPoint:move.sourcePoint
-                                                                 toPoint:move.destinationPoint
-                                                                duration:0.26
-                                                              completion:^(BOOL completed) {
+                [[AMTouchSimulator sharedSimulator] performTapAtPoint:action.targetPoint completion:^(BOOL completed) {
                     (void)completed;
                     self.cycleInProgress = NO;
                     if (!self.isRunning || self.sessionToken != token) return;
-
                     [self scheduleNextCycleWithDelay:self.scanDelay token:token];
                 }];
             });
@@ -450,17 +552,30 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 
     if (isRunning) {
         self.cycleInProgress = NO;
+        AMQALogAppend([NSString stringWithFormat:@"SESSION START | mode=%ld | delay=%.2fs",
+                       (long)self.analyzer.autoPlayMode, self.scanDelay]);
         [self.floatingMenu updateWithStatusText:@"Starting..."
                                     mergedCount:self.analyzer.mergedCount
+                                    ordersCount:self.analyzer.ordersCompletedCount
+                                   genTapsCount:self.analyzer.generatorTapsCount
                                    blockedCount:self.analyzer.antiLoopBlockCount
+                                            fps:atomic_load(&sMeasuredFPS)
                                      scanResult:nil];
         [self runSingleCycleWithToken:self.sessionToken];
     } else {
         self.cycleInProgress = NO;
         [[AMTouchSimulator sharedSimulator] cancelCurrentDrag];
+        AMQALogAppend([NSString stringWithFormat:@"SESSION STOP | merged=%lu orders=%lu genTaps=%lu blk=%lu",
+                       (unsigned long)self.analyzer.mergedCount,
+                       (unsigned long)self.analyzer.ordersCompletedCount,
+                       (unsigned long)self.analyzer.generatorTapsCount,
+                       (unsigned long)self.analyzer.antiLoopBlockCount]);
         [self.floatingMenu updateWithStatusText:@"Stopped"
                                     mergedCount:self.analyzer.mergedCount
+                                    ordersCount:self.analyzer.ordersCompletedCount
+                                   genTapsCount:self.analyzer.generatorTapsCount
                                    blockedCount:self.analyzer.antiLoopBlockCount
+                                            fps:atomic_load(&sMeasuredFPS)
                                      scanResult:nil];
     }
 }
@@ -469,12 +584,52 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     self.scanDelay = delaySeconds;
 }
 
+- (void)floatingMenuDidChangeMode:(AMAutoPlayMode)mode {
+    self.analyzer.autoPlayMode = mode;
+    AMQALogAppend([NSString stringWithFormat:@"MODE SWITCH -> %@",
+                   mode == AMAutoPlayModeFullAuto ? @"FullAuto" : @"MergeOnly"]);
+}
+
 - (void)floatingMenuDidRequestResetBlacklist {
     [self.analyzer resetAntiLoopHistory];
+    AMQALogAppend(@"ANTI-LOOP & COOLDOWN RESET");
     [self.floatingMenu updateWithStatusText:@"Anti-loop cleared"
                                 mergedCount:self.analyzer.mergedCount
+                                ordersCount:self.analyzer.ordersCompletedCount
+                               genTapsCount:self.analyzer.generatorTapsCount
                                blockedCount:self.analyzer.antiLoopBlockCount
+                                        fps:atomic_load(&sMeasuredFPS)
                                  scanResult:nil];
+}
+
+- (void)floatingMenuDidRequestQACheck {
+    [self captureGameScreenWithCompletion:^(UIImage * _Nullable image, CGSize viewportSize, BOOL usedMetal) {
+        if (!image || !image.CGImage) {
+            [self.floatingMenu updateQABannerText:@"QA CHECK FAIL: Cannot capture game frame"];
+            AMQALogAppend(@"QA CHECK FAIL: no capture image");
+            return;
+        }
+        CGImageRef cgImage = CGImageRetain(image.CGImage);
+        dispatch_async(self.analysisQueue, ^{
+            AMBoardScanResult *res = [self.analyzer analyzeCGImage:cgImage viewportSize:viewportSize];
+            CGImageRelease(cgImage);
+
+            BOOL geometryOK = ((NSInteger)res.cells.count == kAMBoardCellCount && viewportSize.width > 100 && viewportSize.height > 100);
+            NSString *summary = [NSString stringWithFormat:@"QA %@ | %@ | %.1fms | FPS:%.0f\nE:%ld I:%ld G:%ld W:%ld B:%ld Ord:%d",
+                                 geometryOK ? @"PASS" : @"FAIL",
+                                 usedMetal ? @"Metal" : @"UIKit",
+                                 res.analysisDurationMs,
+                                 atomic_load(&sMeasuredFPS),
+                                 (long)res.emptyCount,
+                                 (long)res.itemCount,
+                                 (long)res.generatorCount,
+                                 (long)res.cobwebCount,
+                                 (long)res.bubbleCount,
+                                 res.orderReadyDetected ? 1 : 0];
+            AMQALogAppend(summary);
+            [self.floatingMenu updateQABannerText:summary];
+        });
+    }];
 }
 
 @end
@@ -496,6 +651,7 @@ static void AMTriggerDelayedMenuSetup(void) {
 
 %ctor {
     sMetalCaptureLockQueue = dispatch_queue_create("com.automerge.metal.lock", DISPATCH_QUEUE_SERIAL);
+    sQALogQueue = dispatch_queue_create("com.automerge.qa.log", DISPATCH_QUEUE_SERIAL);
 
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
     [nc addObserverForName:UIApplicationDidFinishLaunchingNotification

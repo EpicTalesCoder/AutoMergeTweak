@@ -8,7 +8,8 @@ enum {
     kAMHistBins = 48, // 16 bins R + 16 bins G + 16 bins B (smoothed)
     kAMDefaultSwapBlacklistCycles = 15,
     kAMMaxBlacklistCycles = 60,
-    kAMImmobileBlacklistCycles = 12
+    kAMImmobileBlacklistCycles = 12,
+    kAMGeneratorCooldownCycles = 10
 };
 
 typedef struct {
@@ -44,6 +45,9 @@ typedef struct {
 @implementation AMMergeMove
 @end
 
+@implementation AMGameplayAction
+@end
+
 @implementation AMBoardScanResult
 @end
 
@@ -51,15 +55,23 @@ typedef struct {
 
 @property (nonatomic, strong) NSMutableDictionary<NSString *, AMBlacklistedPairEntry *> *pairBlacklist;
 @property (nonatomic, strong) NSMutableArray<NSNumber *> *immobileUntilCycle;
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *generatorCooldownUntilCycle;
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *generatorNoSpawnStreak;
 
 @property (nonatomic, assign) BOOL hasPendingVerification;
+@property (nonatomic, assign) AMActionType lastActionType;
 @property (nonatomic, assign) NSInteger lastSrcIndex;
 @property (nonatomic, assign) NSInteger lastDstIndex;
+@property (nonatomic, assign) NSInteger lastEmptyCount;
+@property (nonatomic, assign) uint64_t lastBoardDigest;
 @property (nonatomic, assign) AMCellFeature lastSrcFeature;
 @property (nonatomic, assign) AMCellFeature lastDstFeature;
+@property (nonatomic, assign) NSInteger generatorRoundRobinCursor;
 
 @property (nonatomic, assign, readwrite) NSUInteger scanCycle;
 @property (nonatomic, assign, readwrite) NSUInteger mergedCount;
+@property (nonatomic, assign, readwrite) NSUInteger ordersCompletedCount;
+@property (nonatomic, assign, readwrite) NSUInteger generatorTapsCount;
 @property (nonatomic, assign, readwrite) NSUInteger antiLoopBlockCount;
 
 @end
@@ -70,10 +82,15 @@ typedef struct {
     self = [super init];
     if (self) {
         _boardRectRatios = CGRectMake(0.015, 0.265, 0.970, 0.570);
+        _autoPlayMode = AMAutoPlayModeMergeOnly;
         _pairBlacklist = [NSMutableDictionary dictionary];
         _immobileUntilCycle = [NSMutableArray arrayWithCapacity:kAMBoardCellCount];
+        _generatorCooldownUntilCycle = [NSMutableArray arrayWithCapacity:kAMBoardCellCount];
+        _generatorNoSpawnStreak = [NSMutableArray arrayWithCapacity:kAMBoardCellCount];
         for (NSInteger i = 0; i < kAMBoardCellCount; i++) {
             [_immobileUntilCycle addObject:@(0)];
+            [_generatorCooldownUntilCycle addObject:@(0)];
+            [_generatorNoSpawnStreak addObject:@(0)];
         }
     }
     return self;
@@ -84,8 +101,11 @@ typedef struct {
         [self.pairBlacklist removeAllObjects];
         for (NSInteger i = 0; i < kAMBoardCellCount; i++) {
             self.immobileUntilCycle[i] = @(0);
+            self.generatorCooldownUntilCycle[i] = @(0);
+            self.generatorNoSpawnStreak[i] = @(0);
         }
         self.hasPendingVerification = NO;
+        self.lastActionType = AMActionNone;
         self.lastSrcIndex = -1;
         self.lastDstIndex = -1;
     }
@@ -95,7 +115,10 @@ typedef struct {
     @synchronized (self) {
         self.scanCycle = 0;
         self.mergedCount = 0;
+        self.ordersCompletedCount = 0;
+        self.generatorTapsCount = 0;
         self.antiLoopBlockCount = 0;
+        self.generatorRoundRobinCursor = 0;
         [self resetAntiLoopHistory];
     }
 }
@@ -143,7 +166,7 @@ static inline double AMHistogramIntersection(const float *h1, const float *h2) {
     for (NSInteger i = 0; i < kAMHistBins; i++) {
         sum += (h1[i] < h2[i]) ? h1[i] : h2[i];
     }
-    return sum / 3.0; // 3 kênh R, G, B mỗi kênh chuẩn hóa tổng = 1.0
+    return sum / 3.0;
 }
 
 static inline double AMMeanColorDistance(const AMCellFeature *a, const AMCellFeature *b) {
@@ -171,6 +194,24 @@ static BOOL AMFeaturesMatch(const AMCellFeature *a, const AMCellFeature *b, doub
     return NO;
 }
 
+static BOOL AMFeaturesMatchCobwebTarget(const AMCellFeature *itemFeat, const AMCellFeature *cobwebFeat, double *outScore) {
+    if (!itemFeat->valid || !cobwebFeat->valid) return NO;
+    if (itemFeat->status != AMCellStatusItem || cobwebFeat->status != AMCellStatusCobweb) return NO;
+
+    NSInteger dDist = AMHammingDistance(itemFeat->dHash, cobwebFeat->dHash);
+    NSInteger aDist = AMHammingDistance(itemFeat->aHash, cobwebFeat->aHash);
+    double histOverlap = AMHistogramIntersection(itemFeat->hist, cobwebFeat->hist);
+
+    // Ô mạng nhện bị phủ lớp mờ xám làm giảm độ sáng & bão hòa màu, nên nới lỏng histogram một chút và ưu tiên dHash/aHash
+    if (dDist <= 8 && aDist <= 8 && (dDist + aDist) <= 14 && histOverlap >= 0.45) {
+        if (outScore) {
+            *outScore = (double)(dDist + aDist) + (1.0 - histOverlap) * 20.0 - 4.0;
+        }
+        return YES;
+    }
+    return NO;
+}
+
 static BOOL AMFeaturesSimilarIgnoringStatus(const AMCellFeature *a, const AMCellFeature *b) {
     if (!a->valid || !b->valid) return NO;
     NSInteger dDist = AMHammingDistance(a->dHash, b->dHash);
@@ -181,7 +222,7 @@ static BOOL AMFeaturesSimilarIgnoringStatus(const AMCellFeature *a, const AMCell
 }
 
 static inline void AMAddSmoothedBin(float *channelHist, uint8_t value) {
-    NSInteger bin = value >> 4; // 0..15
+    NSInteger bin = value >> 4;
     NSInteger prevBin = (bin > 0) ? (bin - 1) : 0;
     NSInteger nextBin = (bin < kAMBinsPerChannel - 1) ? (bin + 1) : (kAMBinsPerChannel - 1);
     channelHist[bin] += 0.50f;
@@ -219,7 +260,7 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
         return feat;
     }
 
-    // 1. Vùng trung tâm ô [20%..80%] ngang x [18%..78%] dọc (tránh viền ô xen kẽ màu và góc badge)
+    // 1. Vùng trung tâm ô [20%..80%] ngang x [18%..78%] dọc
     NSInteger cx0 = x0 + (NSInteger)(cw * 0.20);
     NSInteger cx1 = x0 + (NSInteger)(cw * 0.80);
     NSInteger cy0 = y0 + (NSInteger)(ch * 0.18);
@@ -302,7 +343,7 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
         feat.hist[i] *= (float)invN;
     }
 
-    // 2. Tính dHash (9x8) và aHash (8x8) trên vùng trung tâm để luôn lưu chữ ký
+    // 2. Tính dHash (9x8) và aHash (8x8)
     double grid9x8[8][9];
     for (NSInteger gy = 0; gy < 8; gy++) {
         NSInteger sy0 = cy0 + (gy * centerH) / 8;
@@ -373,14 +414,13 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
     }
     feat.aHash = aHash;
 
-    // 3. Bộ lọc 1: Bỏ qua ô trống (độ lệch chuẩn màu sắc & edge energy thấp trên nền cát đồng nhất)
+    // 3. Bộ lọc 1: Ô trống
     if (maxChannelStd < 14.0 && feat.stdDevLuma < 12.5 && avgEdgeEnergy < 6.5) {
         feat.status = AMCellStatusEmpty;
         return feat;
     }
 
-    // 4. Bộ lọc 2: Kiểm tra góc dưới bên phải [70%..96%] cho biểu tượng tia sét màu vàng (Generator)
-    // Đặt khung sát góc [70%..96%] giúp tránh nhầm với thân vật phẩm tròn màu vàng nằm ở trung tâm ô
+    // 4. Bộ lọc 2: Biểu tượng tia sét màu vàng ở góc dưới phải [70%..96%] (Generator)
     NSInteger brX0 = x0 + (NSInteger)(cw * 0.70);
     NSInteger brX1 = x0 + (NSInteger)(cw * 0.96);
     NSInteger brY0 = y0 + (NSInteger)(ch * 0.70);
@@ -396,7 +436,6 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
             double h, s, v;
             AMRGBToHSV(r, g, b, &h, &s, &v);
 
-            // Tia sét vàng rực đặc trưng: Hue [34..64], bão hòa & độ sáng cao, vượt trội kênh Blue
             if (h >= 34.0 && h <= 64.0 && s >= 0.62 && v >= 0.72 &&
                 r >= 195 && g >= 155 && ((int)r - (int)b) >= 110) {
                 yellowBoltPixels++;
@@ -410,7 +449,7 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
         return feat;
     }
 
-    // 5. Bộ lọc 3: Kiểm tra ô bị khóa / mạng nhện (4 góc rìa xám/tối hoặc phủ mờ độ bão hòa thấp)
+    // 5. Bộ lọc 3: Phân biệt ô mạng nhện (Cobweb - có thể làm đích mở khóa) vs ô khóa cứng (Locked)
     CGRect cornerBoxes[4] = {
         CGRectMake(x0 + cw * 0.06, y0 + ch * 0.06, cw * 0.18, ch * 0.18),
         CGRectMake(x0 + cw * 0.76, y0 + ch * 0.06, cw * 0.18, ch * 0.18),
@@ -418,7 +457,8 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
         CGRectMake(x0 + cw * 0.76, y0 + ch * 0.76, cw * 0.18, ch * 0.18)
     };
 
-    NSInteger cobwebCornerPixels = 0;
+    NSInteger cobwebBrightCornerPixels = 0;
+    NSInteger darkCornerPixels = 0;
     NSInteger cornerTotalPixels = 0;
     for (NSInteger c = 0; c < 4; c++) {
         NSInteger kx0 = (NSInteger)cornerBoxes[c].origin.x;
@@ -431,25 +471,193 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
                 const uint8_t *p = rowPtr + (size_t)x * 4;
                 double h, s, v;
                 AMRGBToHSV(p[0], p[1], p[2], &h, &s, &v);
-                // Sợi mạng nhện trắng/xám hoặc nền khóa tối mờ có độ bão hòa rất thấp
-                if (s < 0.18 && (v > 0.76 || v < 0.42)) {
-                    cobwebCornerPixels++;
+                if (s < 0.20 && v > 0.74) {
+                    cobwebBrightCornerPixels++;
+                } else if (s < 0.20 && v < 0.42) {
+                    darkCornerPixels++;
                 }
                 cornerTotalPixels++;
             }
         }
     }
 
-    double cornerCobwebRatio = (cornerTotalPixels > 0) ? ((double)cobwebCornerPixels / (double)cornerTotalPixels) : 0.0;
-    BOOL isDarkLockedItem = (meanSat < 0.16 && meanVal < 0.50 && feat.stdDevLuma > 10.0);
-    BOOL isCobwebOverlay = (cornerCobwebRatio >= 0.45 && meanSat < 0.24);
-    if (isDarkLockedItem || isCobwebOverlay) {
-        feat.status = AMCellStatusLockedOrCobweb;
+    double brightRatio = (cornerTotalPixels > 0) ? ((double)cobwebBrightCornerPixels / (double)cornerTotalPixels) : 0.0;
+    double darkRatio = (cornerTotalPixels > 0) ? ((double)darkCornerPixels / (double)cornerTotalPixels) : 0.0;
+    BOOL isDarkLockedItem = (meanSat < 0.16 && meanVal < 0.46 && feat.stdDevLuma > 10.0) || (darkRatio >= 0.55 && meanSat < 0.22);
+    BOOL isCobwebOverlay = (brightRatio >= 0.42 && meanSat < 0.32);
+
+    if (isDarkLockedItem) {
+        feat.status = AMCellStatusLocked;
+        return feat;
+    }
+    if (isCobwebOverlay) {
+        feat.status = AMCellStatusCobweb;
+        return feat;
+    }
+
+    // 6. Bộ lọc 4: Bong bóng (Bubble) có viền phản chiếu sáng xanh/trắng ở góc trên trái & tâm màu rực
+    NSInteger bubX0 = x0 + (NSInteger)(cw * 0.12);
+    NSInteger bubX1 = x0 + (NSInteger)(cw * 0.34);
+    NSInteger bubY0 = y0 + (NSInteger)(ch * 0.12);
+    NSInteger bubY1 = y0 + (NSInteger)(ch * 0.34);
+    NSInteger specularCyanPixels = 0;
+    NSInteger bubSamples = 0;
+    for (NSInteger y = bubY0; y < bubY1; y++) {
+        const uint8_t *rowPtr = rgba + (size_t)y * bytesPerRow;
+        for (NSInteger x = bubX0; x < bubX1; x++) {
+            const uint8_t *p = rowPtr + (size_t)x * 4;
+            double h, s, v;
+            AMRGBToHSV(p[0], p[1], p[2], &h, &s, &v);
+            if ((v >= 0.88 && s <= 0.25) || (h >= 175.0 && h <= 215.0 && v >= 0.80 && s >= 0.20)) {
+                specularCyanPixels++;
+            }
+            bubSamples++;
+        }
+    }
+    if (bubSamples > 0 && ((double)specularCyanPixels / (double)bubSamples) >= 0.48 && meanSat >= 0.25) {
+        feat.status = AMCellStatusBubble;
         return feat;
     }
 
     feat.status = AMCellStatusItem;
     return feat;
+}
+
+static BOOL AMDetectOrderReadyButton(const uint8_t *rgba,
+                                     size_t imgW,
+                                     size_t imgH,
+                                     size_t bytesPerRow,
+                                     CGSize viewportSize,
+                                     CGPoint *outPoint) {
+    // Thanh Order nằm phía trên bàn cờ: x [4%..96%], y [13%..25.5%]
+    CGFloat scaleX = (CGFloat)imgW / viewportSize.width;
+    CGFloat scaleY = (CGFloat)imgH / viewportSize.height;
+
+    NSInteger bandX0 = (NSInteger)(imgW * 0.04);
+    NSInteger bandX1 = (NSInteger)(imgW * 0.96);
+    NSInteger bandY0 = (NSInteger)(imgH * 0.13);
+    NSInteger bandY1 = (NSInteger)(imgH * 0.255);
+    if (bandX1 <= bandX0 + 20 || bandY1 <= bandY0 + 16) return NO;
+
+    const NSInteger numSlices = 14;
+    NSInteger sliceW = (bandX1 - bandX0) / numSlices;
+    double bestRatio = 0.0;
+    CGPoint bestPx = CGPointZero;
+
+    for (NSInteger s = 0; s < numSlices; s++) {
+        NSInteger sx0 = bandX0 + s * sliceW;
+        NSInteger sx1 = sx0 + sliceW;
+        NSInteger greenPx = 0;
+        NSInteger totalPx = 0;
+        double sumX = 0.0, sumY = 0.0;
+
+        for (NSInteger y = bandY0; y < bandY1; y += 2) {
+            const uint8_t *rowPtr = rgba + (size_t)y * bytesPerRow;
+            for (NSInteger x = sx0; x < sx1; x += 2) {
+                const uint8_t *p = rowPtr + (size_t)x * 4;
+                uint8_t r = p[0], g = p[1], b = p[2];
+                double h, sat, val;
+                AMRGBToHSV(r, g, b, &h, &sat, &val);
+
+                if (h >= 95.0 && h <= 155.0 && sat >= 0.45 && val >= 0.50 &&
+                    g >= 140 && ((int)g - (int)r) >= 35 && ((int)g - (int)b) >= 30) {
+                    greenPx++;
+                    sumX += x;
+                    sumY += y;
+                }
+                totalPx++;
+            }
+        }
+
+        if (totalPx > 0) {
+            double ratio = (double)greenPx / (double)totalPx;
+            if (ratio > bestRatio) {
+                bestRatio = ratio;
+                if (greenPx > 0) {
+                    bestPx = CGPointMake(sumX / (double)greenPx, sumY / (double)greenPx);
+                }
+            }
+        }
+    }
+
+    if (bestRatio >= 0.14 && bestPx.x > 0 && bestPx.y > 0) {
+        if (outPoint) {
+            *outPoint = CGPointMake(bestPx.x / scaleX, bestPx.y / scaleY);
+        }
+        return YES;
+    }
+    return NO;
+}
+
+static BOOL AMDetectPopupOverlay(const uint8_t *rgba,
+                                 size_t imgW,
+                                 size_t imgH,
+                                 size_t bytesPerRow,
+                                 CGSize viewportSize,
+                                 CGPoint *outTapPoint) {
+    // Kiểm tra độ tối vùng nền xung quanh mép ngoài màn hình (nếu có modal popup làm tối nền)
+    CGFloat scaleX = (CGFloat)imgW / viewportSize.width;
+    CGFloat scaleY = (CGFloat)imgH / viewportSize.height;
+
+    NSInteger sampleCols[2] = { (NSInteger)(imgW * 0.025), (NSInteger)(imgW * 0.975) };
+    NSInteger yStart = (NSInteger)(imgH * 0.30);
+    NSInteger yEnd = (NSInteger)(imgH * 0.75);
+    NSInteger darkCount = 0;
+    NSInteger totalCount = 0;
+
+    for (NSInteger c = 0; c < 2; c++) {
+        NSInteger x = sampleCols[c];
+        if (x < 0 || x >= (NSInteger)imgW) continue;
+        for (NSInteger y = yStart; y < yEnd; y += 6) {
+            const uint8_t *p = rgba + (size_t)y * bytesPerRow + (size_t)x * 4;
+            uint8_t l = AMLumaFromRGB(p[0], p[1], p[2]);
+            if (l < 64) {
+                darkCount++;
+            }
+            totalCount++;
+        }
+    }
+
+    if (totalCount == 0 || ((double)darkCount / (double)totalCount) < 0.78) {
+        return NO;
+    }
+
+    // Tìm nút Claim/OK xanh lá ở vùng giữa-dưới popup [25%..75%] x [60%..86%]
+    NSInteger bx0 = (NSInteger)(imgW * 0.25);
+    NSInteger bx1 = (NSInteger)(imgW * 0.75);
+    NSInteger by0 = (NSInteger)(imgH * 0.60);
+    NSInteger by1 = (NSInteger)(imgH * 0.86);
+    NSInteger greenPx = 0;
+    double sumX = 0.0, sumY = 0.0;
+
+    for (NSInteger y = by0; y < by1; y += 3) {
+        const uint8_t *rowPtr = rgba + (size_t)y * bytesPerRow;
+        for (NSInteger x = bx0; x < bx1; x += 3) {
+            const uint8_t *p = rowPtr + (size_t)x * 4;
+            uint8_t r = p[0], g = p[1], b = p[2];
+            double h, sat, val;
+            AMRGBToHSV(r, g, b, &h, &sat, &val);
+            if (h >= 95.0 && h <= 155.0 && sat >= 0.45 && val >= 0.50 &&
+                g >= 140 && ((int)g - (int)r) >= 35 && ((int)g - (int)b) >= 30) {
+                greenPx++;
+                sumX += x;
+                sumY += y;
+            }
+        }
+    }
+
+    if (greenPx >= 40) {
+        if (outTapPoint) {
+            *outTapPoint = CGPointMake((sumX / greenPx) / scaleX, (sumY / greenPx) / scaleY);
+        }
+        return YES;
+    }
+
+    // Fallback: tap nút đóng góc trên phải popup nếu không thấy nút xanh
+    if (outTapPoint) {
+        *outTapPoint = CGPointMake(viewportSize.width * 0.87, viewportSize.height * 0.22);
+    }
+    return YES;
 }
 
 - (void)pruneBlacklistAtCycle:(NSUInteger)cycle features:(const AMCellFeature *)features {
@@ -466,7 +674,6 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
             NSInteger idxA = [parts[0] integerValue];
             NSInteger idxB = [parts[1] integerValue];
             if (idxA >= 0 && idxA < kAMBoardCellCount && idxB >= 0 && idxB < kAMBoardCellCount) {
-                // Nếu nội dung một trong 2 ô đã thay đổi hẳn (ví dụ người dùng tự gộp hoặc ô thành trống), gỡ blacklist sớm
                 BOOL sameDirect = (AMHammingDistance(features[idxA].dHash, entry.hashA) <= 10 &&
                                    AMHammingDistance(features[idxB].dHash, entry.hashB) <= 10);
                 BOOL sameSwapped = (AMHammingDistance(features[idxA].dHash, entry.hashB) <= 10 &&
@@ -508,7 +715,13 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
 }
 
 - (AMBoardScanResult *)analyzeCGImage:(CGImageRef)cgImage viewportSize:(CGSize)viewportSize {
+    NSTimeInterval startT = [[NSProcessInfo processInfo] systemUptime];
     AMBoardScanResult *result = [[AMBoardScanResult alloc] init];
+    result.recommendedAction = [[AMGameplayAction alloc] init];
+    result.recommendedAction.type = AMActionNone;
+    result.recommendedAction.targetCellIndex = -1;
+    result.recommendedAction.reason = @"No action";
+
     if (!cgImage || viewportSize.width <= 1.0 || viewportSize.height <= 1.0) {
         result.cells = @[];
         return result;
@@ -564,9 +777,21 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
     CGFloat scaleX = (CGFloat)imgW / viewportSize.width;
     CGFloat scaleY = (CGFloat)imgH / viewportSize.height;
 
+    // Kiểm tra thanh Order và Popup overlay (nếu ở chế độ Full Auto)
+    CGPoint orderPt = CGPointZero;
+    BOOL hasOrderReady = AMDetectOrderReadyButton(rgbaBuffer, imgW, imgH, bytesPerRow, viewportSize, &orderPt);
+    CGPoint popupPt = CGPointZero;
+    BOOL hasPopupOverlay = AMDetectPopupOverlay(rgbaBuffer, imgW, imgH, bytesPerRow, viewportSize, &popupPt);
+
+    result.orderReadyDetected = hasOrderReady;
+    result.orderTapPoint = orderPt;
+    result.overlayPopupDetected = hasPopupOverlay;
+    result.popupTapPoint = popupPt;
+
     @synchronized (self) {
         self.scanCycle++;
         NSUInteger cycle = self.scanCycle;
+        uint64_t boardDigest = 14695981039346656037ULL;
 
         for (NSInteger r = 0; r < kAMBoardRows; r++) {
             for (NSInteger c = 0; c < kAMBoardCols; c++) {
@@ -586,11 +811,16 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
 
                 features[idx] = AMExtractCellFeature(rgbaBuffer, imgW, imgH, bytesPerRow, pxRect);
 
-                // Kiểm tra nếu ô đang bị đánh dấu không di chuyển được (immobile)
                 if (features[idx].status == AMCellStatusItem &&
                     cycle < [self.immobileUntilCycle[idx] unsignedIntegerValue]) {
                     features[idx].status = AMCellStatusImmobile;
+                } else if (features[idx].status == AMCellStatusGenerator &&
+                           cycle < [self.generatorCooldownUntilCycle[idx] unsignedIntegerValue]) {
+                    features[idx].status = AMCellStatusGeneratorCooldown;
                 }
+
+                boardDigest ^= features[idx].dHash + (uint64_t)features[idx].status * 0x9e3779b97f4a7c15ULL;
+                boardDigest *= 1099511628211ULL;
 
                 AMBoardCellInfo *info = [[AMBoardCellInfo alloc] init];
                 info.index = idx;
@@ -610,85 +840,134 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
 
                 switch (info.status) {
                     case AMCellStatusEmpty: result.emptyCount++; break;
-                    case AMCellStatusGenerator: result.generatorCount++; break;
-                    case AMCellStatusLockedOrCobweb: result.lockedCount++; break;
-                    case AMCellStatusImmobile: result.lockedCount++; break;
                     case AMCellStatusItem: result.itemCount++; break;
+                    case AMCellStatusGenerator: result.generatorCount++; break;
+                    case AMCellStatusGeneratorCooldown: result.generatorCooldownCount++; break;
+                    case AMCellStatusCobweb: result.cobwebCount++; break;
+                    case AMCellStatusLocked: result.lockedCount++; break;
+                    case AMCellStatusBubble: result.bubbleCount++; break;
+                    case AMCellStatusImmobile: result.lockedCount++; break;
                 }
             }
         }
 
-        // Bước kiểm chứng kết quả nước kéo ở chu kỳ trước (Post-Drag Anti-Loop Verification)
-        if (self.hasPendingVerification &&
-            self.lastSrcIndex >= 0 && self.lastSrcIndex < kAMBoardCellCount &&
-            self.lastDstIndex >= 0 && self.lastDstIndex < kAMBoardCellCount) {
-            result.previousDragVerified = YES;
+        // Bước kiểm chứng kết quả hành động ở chu kỳ trước
+        if (self.hasPendingVerification) {
+            if (self.lastActionType == AMActionMergeDrag &&
+                self.lastSrcIndex >= 0 && self.lastSrcIndex < kAMBoardCellCount &&
+                self.lastDstIndex >= 0 && self.lastDstIndex < kAMBoardCellCount) {
+                result.previousDragVerified = YES;
 
-            AMCellFeature curSrc = features[self.lastSrcIndex];
-            AMCellFeature curDst = features[self.lastDstIndex];
+                AMCellFeature curSrc = features[self.lastSrcIndex];
+                AMCellFeature curDst = features[self.lastDstIndex];
 
-            BOOL swapped = (AMFeaturesSimilarIgnoringStatus(&curSrc, &_lastDstFeature) &&
-                            AMFeaturesSimilarIgnoringStatus(&curDst, &_lastSrcFeature));
-            BOOL unchanged = (AMFeaturesSimilarIgnoringStatus(&curSrc, &_lastSrcFeature) &&
-                              AMFeaturesSimilarIgnoringStatus(&curDst, &_lastDstFeature));
+                BOOL swapped = (AMFeaturesSimilarIgnoringStatus(&curSrc, &_lastDstFeature) &&
+                                AMFeaturesSimilarIgnoringStatus(&curDst, &_lastSrcFeature));
+                BOOL unchanged = (AMFeaturesSimilarIgnoringStatus(&curSrc, &_lastSrcFeature) &&
+                                  AMFeaturesSimilarIgnoringStatus(&curDst, &_lastDstFeature));
 
-            if (swapped) {
-                result.previousDragSwappedOrBlocked = YES;
-                [self addPairToBlacklistSrc:self.lastSrcIndex
-                                        dst:self.lastDstIndex
-                                   features:features
-                                      cycle:cycle];
-            } else if (unchanged) {
-                result.previousDragSwappedOrBlocked = YES;
-                [self addPairToBlacklistSrc:self.lastSrcIndex
-                                        dst:self.lastDstIndex
-                                   features:features
-                                      cycle:cycle];
-                self.immobileUntilCycle[self.lastSrcIndex] = @(cycle + kAMImmobileBlacklistCycles);
-            } else if (curSrc.status == AMCellStatusEmpty ||
-                       (!AMFeaturesSimilarIgnoringStatus(&curDst, &_lastDstFeature) &&
-                        !AMFeaturesSimilarIgnoringStatus(&curDst, &_lastSrcFeature))) {
-                result.previousDragMerged = YES;
-                self.mergedCount++;
+                if (swapped) {
+                    result.previousDragSwappedOrBlocked = YES;
+                    [self addPairToBlacklistSrc:self.lastSrcIndex
+                                            dst:self.lastDstIndex
+                                       features:features
+                                          cycle:cycle];
+                } else if (unchanged) {
+                    result.previousDragSwappedOrBlocked = YES;
+                    [self addPairToBlacklistSrc:self.lastSrcIndex
+                                            dst:self.lastDstIndex
+                                       features:features
+                                          cycle:cycle];
+                    if (curSrc.status == AMCellStatusItem) {
+                        self.immobileUntilCycle[self.lastSrcIndex] = @(cycle + kAMImmobileBlacklistCycles);
+                    }
+                } else if (curSrc.status == AMCellStatusEmpty ||
+                           (!AMFeaturesSimilarIgnoringStatus(&curDst, &_lastDstFeature) &&
+                            !AMFeaturesSimilarIgnoringStatus(&curDst, &_lastSrcFeature))) {
+                    result.previousDragMerged = YES;
+                    self.mergedCount++;
+                }
+            } else if (self.lastActionType == AMActionTapGenerator &&
+                       self.lastSrcIndex >= 0 && self.lastSrcIndex < kAMBoardCellCount) {
+                BOOL boardChanged = (result.emptyCount != self.lastEmptyCount) || (boardDigest != self.lastBoardDigest);
+                if (!boardChanged) {
+                    NSInteger streak = [self.generatorNoSpawnStreak[self.lastSrcIndex] integerValue] + 1;
+                    self.generatorNoSpawnStreak[self.lastSrcIndex] = @(streak);
+                    if (streak >= 2) {
+                        self.generatorCooldownUntilCycle[self.lastSrcIndex] = @(cycle + kAMGeneratorCooldownCycles);
+                        self.generatorNoSpawnStreak[self.lastSrcIndex] = @(0);
+                        if (features[self.lastSrcIndex].status == AMCellStatusGenerator) {
+                            features[self.lastSrcIndex].status = AMCellStatusGeneratorCooldown;
+                            cellInfos[self.lastSrcIndex].status = AMCellStatusGeneratorCooldown;
+                            result.generatorCount = MAX(0, result.generatorCount - 1);
+                            result.generatorCooldownCount++;
+                        }
+                    }
+                } else {
+                    self.generatorNoSpawnStreak[self.lastSrcIndex] = @(0);
+                }
+            } else if (self.lastActionType == AMActionTapOrder) {
+                if (!hasOrderReady || boardDigest != self.lastBoardDigest) {
+                    self.ordersCompletedCount++;
+                }
             }
 
             self.hasPendingVerification = NO;
         }
 
-        // Dọn dẹp các cặp blacklist đã hết hạn hoặc vật phẩm đã đổi
         [self pruneBlacklistAtCycle:cycle features:features];
         result.activeBlacklistCount = (NSInteger)self.pairBlacklist.count;
 
-        // Tìm cặp đôi khớp nhất chưa bị blacklist
+        // Tìm cặp đôi khớp nhất (ưu tiên mở khóa ô mạng nhện trước nếu ở chế độ FullAuto, hoặc ghép cặp thường)
         AMMergeMove *bestMove = nil;
         double bestScore = INFINITY;
 
         for (NSInteger i = 0; i < kAMBoardCellCount; i++) {
             if (features[i].status != AMCellStatusItem) continue;
-            for (NSInteger j = i + 1; j < kAMBoardCellCount; j++) {
-                if (features[j].status != AMCellStatusItem) continue;
+            for (NSInteger j = 0; j < kAMBoardCellCount; j++) {
+                if (i == j) continue;
 
-                NSString *key = AMPairKey(i, j);
-                if (self.pairBlacklist[key] != nil) {
-                    continue;
-                }
+                if (features[j].status == AMCellStatusItem) {
+                    if (j < i) continue; // Tránh xét trùng cặp (i, j) với (j, i)
+                    NSString *key = AMPairKey(i, j);
+                    if (self.pairBlacklist[key] != nil) continue;
 
-                double score = 0.0;
-                if (AMFeaturesMatch(&features[i], &features[j], &score)) {
-                    // Ưu tiên nhẹ khoảng cách vật lý ngắn để thao tác kéo nhanh, ổn định
-                    NSInteger dr = labs((i / kAMBoardCols) - (j / kAMBoardCols));
-                    NSInteger dc = labs((i % kAMBoardCols) - (j % kAMBoardCols));
-                    double distPenalty = (dr + dc) * 0.15;
-                    double totalScore = score + distPenalty;
+                    double score = 0.0;
+                    if (AMFeaturesMatch(&features[i], &features[j], &score)) {
+                        NSInteger dr = labs((i / kAMBoardCols) - (j / kAMBoardCols));
+                        NSInteger dc = labs((i % kAMBoardCols) - (j % kAMBoardCols));
+                        double totalScore = score + (dr + dc) * 0.15;
+                        if (totalScore < bestScore) {
+                            bestScore = totalScore;
+                            bestMove = [[AMMergeMove alloc] init];
+                            bestMove.sourceIndex = i;
+                            bestMove.destinationIndex = j;
+                            bestMove.sourcePoint = cellInfos[i].centerInPoints;
+                            bestMove.destinationPoint = cellInfos[j].centerInPoints;
+                            bestMove.matchScore = score;
+                            bestMove.isCobwebUnlock = NO;
+                        }
+                    }
+                } else if (self.autoPlayMode == AMAutoPlayModeFullAuto &&
+                           features[j].status == AMCellStatusCobweb) {
+                    NSString *key = AMPairKey(i, j);
+                    if (self.pairBlacklist[key] != nil) continue;
 
-                    if (totalScore < bestScore) {
-                        bestScore = totalScore;
-                        bestMove = [[AMMergeMove alloc] init];
-                        bestMove.sourceIndex = i;
-                        bestMove.destinationIndex = j;
-                        bestMove.sourcePoint = cellInfos[i].centerInPoints;
-                        bestMove.destinationPoint = cellInfos[j].centerInPoints;
-                        bestMove.matchScore = score;
+                    double score = 0.0;
+                    if (AMFeaturesMatchCobwebTarget(&features[i], &features[j], &score)) {
+                        NSInteger dr = labs((i / kAMBoardCols) - (j / kAMBoardCols));
+                        NSInteger dc = labs((i % kAMBoardCols) - (j % kAMBoardCols));
+                        double totalScore = score + (dr + dc) * 0.15;
+                        if (totalScore < bestScore) {
+                            bestScore = totalScore;
+                            bestMove = [[AMMergeMove alloc] init];
+                            bestMove.sourceIndex = i;
+                            bestMove.destinationIndex = j;
+                            bestMove.sourcePoint = cellInfos[i].centerInPoints;
+                            bestMove.destinationPoint = cellInfos[j].centerInPoints;
+                            bestMove.matchScore = score;
+                            bestMove.isCobwebUnlock = YES;
+                        }
                     }
                 }
             }
@@ -696,55 +975,121 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
 
         result.cells = [cellInfos copy];
         result.suggestedMove = bestMove;
+
+        // Bộ ra quyết định Gameplay Action theo Mode
+        if (self.autoPlayMode == AMAutoPlayModeMergeOnly) {
+            if (bestMove) {
+                result.recommendedAction.type = AMActionMergeDrag;
+                result.recommendedAction.mergeMove = bestMove;
+                result.recommendedAction.reason = @"Merge matching pair";
+            }
+        } else {
+            if (hasPopupOverlay) {
+                result.recommendedAction.type = AMActionTapPopup;
+                result.recommendedAction.targetPoint = popupPt;
+                result.recommendedAction.reason = @"Dismiss/Claim popup";
+            } else if (hasOrderReady) {
+                result.recommendedAction.type = AMActionTapOrder;
+                result.recommendedAction.targetPoint = orderPt;
+                result.recommendedAction.reason = @"Serve completed order";
+            } else if (bestMove) {
+                result.recommendedAction.type = AMActionMergeDrag;
+                result.recommendedAction.mergeMove = bestMove;
+                result.recommendedAction.reason = bestMove.isCobwebUnlock ? @"Unlock cobweb merge" : @"Merge matching pair";
+            } else if (result.emptyCount >= 2 && result.generatorCount > 0) {
+                // Chọn Generator active theo thứ tự xoay vòng
+                for (NSInteger offset = 0; offset < kAMBoardCellCount; offset++) {
+                    NSInteger idx = (self.generatorRoundRobinCursor + offset) % kAMBoardCellCount;
+                    if (features[idx].status == AMCellStatusGenerator) {
+                        self.generatorRoundRobinCursor = (idx + 1) % kAMBoardCellCount;
+                        result.recommendedAction.type = AMActionTapGenerator;
+                        result.recommendedAction.targetCellIndex = idx;
+                        result.recommendedAction.targetPoint = cellInfos[idx].centerInPoints;
+                        result.recommendedAction.reason = @"Tap active generator";
+                        break;
+                    }
+                }
+            }
+        }
+
+        self.lastBoardDigest = boardDigest;
+        self.lastEmptyCount = result.emptyCount;
     }
 
     free(rgbaBuffer);
+    result.analysisDurationMs = ([[NSProcessInfo processInfo] systemUptime] - startT) * 1000.0;
     return result;
 }
 
 - (void)recordAttemptedMove:(AMMergeMove *)move fromScanResult:(AMBoardScanResult *)scanResult {
     if (!move || !scanResult) return;
+    AMGameplayAction *action = [[AMGameplayAction alloc] init];
+    action.type = AMActionMergeDrag;
+    action.mergeMove = move;
+    [self recordAttemptedAction:action fromScanResult:scanResult];
+}
+
+- (void)recordAttemptedAction:(AMGameplayAction *)action fromScanResult:(AMBoardScanResult *)scanResult {
+    if (!action || !scanResult) return;
     NSInteger cellCount = (NSInteger)scanResult.cells.count;
-    if (move.sourceIndex < 0 || move.sourceIndex >= cellCount) return;
-    if (move.destinationIndex < 0 || move.destinationIndex >= cellCount) return;
 
     @synchronized (self) {
-        AMBoardCellInfo *srcInfo = scanResult.cells[move.sourceIndex];
-        AMBoardCellInfo *dstInfo = scanResult.cells[move.destinationIndex];
+        self.lastActionType = action.type;
+        self.lastEmptyCount = scanResult.emptyCount;
 
-        AMCellFeature srcF;
-        memset(&srcF, 0, sizeof(srcF));
-        srcF.valid = YES;
-        srcF.status = srcInfo.status;
-        srcF.dHash = srcInfo.dHash;
-        srcF.aHash = srcInfo.aHash;
-        srcF.meanR = srcInfo.meanR;
-        srcF.meanG = srcInfo.meanG;
-        srcF.meanB = srcInfo.meanB;
-        srcF.stdDevLuma = srcInfo.stdDevLuma;
-        if (srcInfo.histogramData.length == sizeof(srcF.hist)) {
-            memcpy(srcF.hist, srcInfo.histogramData.bytes, sizeof(srcF.hist));
+        if (action.type == AMActionMergeDrag && action.mergeMove) {
+            AMMergeMove *move = action.mergeMove;
+            if (move.sourceIndex < 0 || move.sourceIndex >= cellCount) return;
+            if (move.destinationIndex < 0 || move.destinationIndex >= cellCount) return;
+
+            AMBoardCellInfo *srcInfo = scanResult.cells[move.sourceIndex];
+            AMBoardCellInfo *dstInfo = scanResult.cells[move.destinationIndex];
+
+            AMCellFeature srcF;
+            memset(&srcF, 0, sizeof(srcF));
+            srcF.valid = YES;
+            srcF.status = srcInfo.status;
+            srcF.dHash = srcInfo.dHash;
+            srcF.aHash = srcInfo.aHash;
+            srcF.meanR = srcInfo.meanR;
+            srcF.meanG = srcInfo.meanG;
+            srcF.meanB = srcInfo.meanB;
+            srcF.stdDevLuma = srcInfo.stdDevLuma;
+            if (srcInfo.histogramData.length == sizeof(srcF.hist)) {
+                memcpy(srcF.hist, srcInfo.histogramData.bytes, sizeof(srcF.hist));
+            }
+
+            AMCellFeature dstF;
+            memset(&dstF, 0, sizeof(dstF));
+            dstF.valid = YES;
+            dstF.status = dstInfo.status;
+            dstF.dHash = dstInfo.dHash;
+            dstF.aHash = dstInfo.aHash;
+            dstF.meanR = dstInfo.meanR;
+            dstF.meanG = dstInfo.meanG;
+            dstF.meanB = dstInfo.meanB;
+            dstF.stdDevLuma = dstInfo.stdDevLuma;
+            if (dstInfo.histogramData.length == sizeof(dstF.hist)) {
+                memcpy(dstF.hist, dstInfo.histogramData.bytes, sizeof(dstF.hist));
+            }
+
+            self.lastSrcIndex = move.sourceIndex;
+            self.lastDstIndex = move.destinationIndex;
+            self.lastSrcFeature = srcF;
+            self.lastDstFeature = dstF;
+            self.hasPendingVerification = YES;
+        } else if (action.type == AMActionTapGenerator) {
+            self.lastSrcIndex = action.targetCellIndex;
+            self.lastDstIndex = -1;
+            self.generatorTapsCount++;
+            self.hasPendingVerification = YES;
+        } else if (action.type == AMActionTapOrder || action.type == AMActionTapPopup) {
+            self.lastSrcIndex = -1;
+            self.lastDstIndex = -1;
+            self.hasPendingVerification = YES;
+        } else {
+            self.hasPendingVerification = NO;
         }
-
-        AMCellFeature dstF;
-        memset(&dstF, 0, sizeof(dstF));
-        dstF.valid = YES;
-        dstF.status = dstInfo.status;
-        dstF.dHash = dstInfo.dHash;
-        dstF.aHash = dstInfo.aHash;
-        dstF.meanR = dstInfo.meanR;
-        dstF.meanG = dstInfo.meanG;
-        dstF.meanB = dstInfo.meanB;
-        dstF.stdDevLuma = dstInfo.stdDevLuma;
-        if (dstInfo.histogramData.length == sizeof(dstF.hist)) {
-            memcpy(dstF.hist, dstInfo.histogramData.bytes, sizeof(dstF.hist));
-        }
-
-        self.lastSrcIndex = move.sourceIndex;
-        self.lastDstIndex = move.destinationIndex;
-        self.lastSrcFeature = srcF;
-        self.lastDstFeature = dstF;
-        self.hasPendingVerification = YES;
     }
 }
 

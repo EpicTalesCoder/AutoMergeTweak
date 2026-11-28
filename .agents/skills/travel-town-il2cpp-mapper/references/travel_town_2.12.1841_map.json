@@ -1,0 +1,1577 @@
+{
+  "version": 31,
+  "counts": {
+    "images": 209,
+    "types": 36832,
+    "methods": 230997,
+    "fields": 136540
+  },
+  "matched_count": 182,
+  "types": [
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.CollectionBookSystem",
+      "methods": [
+        "get_stickers(0)",
+        "get_UnlockedItems(0)",
+        "get_CreatedItems(0)",
+        "get_CurrentCategoryStickerGroups(0)",
+        "get_CurrentCategory(0)",
+        "get_NumStickerRewardsAvailable(0)",
+        "get_NumCollected(0)",
+        "get_Categories(0)",
+        "GetRewardCountInCategory(1)",
+        "get_Unlocked(0)",
+        "InitializeSystem(0)",
+        "OnOpenCollectionBookSignal(0)",
+        "PlayerLevelChanged(1)",
+        "DisposeSystem(0)",
+        "ReplaceCurrentStickerGroups(1)",
+        "ItemDiscovered(1)",
+        "ItemCreated(1)",
+        "TryUpdateMergeItemStickerState(3)",
+        "OnAllSystemsInitialized(0)",
+        "InitializeStickerCategoriesIfNeeded(0)",
+        "TryAddMergeItemSticker(2)",
+        "GetMergeItemStickerId(1)",
+        "GetSticker(1)",
+        "UpdateNumPendingRewards(0)",
+        "GetNumPendingRewardsInCategory(1)"
+      ],
+      "fields": [
+        "_mergingConfigurationModel",
+        "_collectionBookConfigurationModel",
+        "_remoteServerStateUpdaterService",
+        "_stickerCollectService",
+        "_userProfileService",
+        "_resourcesSystem",
+        "_rewardsSystem",
+        "_collectionBookComponent",
+        "_playerItemsCollectionComponent",
+        "_playerLevelSystem",
+        "_areCategoriesInitialized",
+        "_pendingVerificationStickers"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.CollectionStateSystem",
+      "methods": [
+        "InitializeSystem(0)",
+        "OnAllSystemsInitialized(0)",
+        "OverrideCollectionBook(1)",
+        "OverridePlayerItemsCollection(1)",
+        "LoadState(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_collectionBookComponent",
+        "_playerItemsCollectionComponent",
+        "_collectionBookSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.CombiningSystem",
+      "methods": [
+        "InitializeSystem(0)",
+        "CanCombineItems(2)",
+        "EntityCreated(1)",
+        "EntityRemoved(1)",
+        "BeforeEntityRemoved(1)",
+        "TryExtractItem(3)",
+        "AddItemQueue(2)",
+        "DisableAnimationInteraction(1)",
+        "EnableInteractionAnimation(1)",
+        "TryCombineItems(3)",
+        "ResetCombine(0)",
+        "FeedItem(2)",
+        "OnItemSpawned(1)",
+        "OnItemSlidedIn(1)",
+        "TrackInsertAnalytics(2)",
+        "TrackExtractAnalytics(3)",
+        "PrepareAnalyticsData(5)",
+        "OnItemExtractClick(1)",
+        "ExtractItem(3)",
+        "CanFeed(2)",
+        "IsLocked(1)",
+        "DisposeSystem(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_notificationDataFactory",
+        "_mergingConfigurationModel",
+        "_jsonService",
+        "_serverTimeService",
+        "_operationTrackingSystem",
+        "_boardSystem",
+        "_resourcesSystem",
+        "_interactionSystem",
+        "_boardItemsStateSystem",
+        "_powerBoostSystem",
+        "_interactionTrackingComponent",
+        "_boardComponent",
+        "_boardQueueSystem",
+        "_attemptingToCombineProducer",
+        "_onItemSlideInDelay"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.EntityCreatorSystem",
+      "methods": [
+        "InitializeSystem(0)",
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.ISystemManager",
+      "methods": [
+        "add_Initialized(1)",
+        "remove_Initialized(1)",
+        "get_IsInitialized(0)",
+        "AddSystem(0)",
+        "AddSystem(1)",
+        "GetSystem(0)",
+        "RemoveSystem(0)",
+        "InitializeAll(1)",
+        "HasSystem(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.ITickableSystem",
+      "methods": [
+        "get_Priority(0)",
+        "Tick(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.IconsSystem",
+      "methods": [
+        "get_IconDataContainers(0)",
+        "GetIconDataContainer(1)",
+        "AddOrUpdateIcon(1)",
+        "RemoveIcon(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_iconsComponent"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InteractionSystem",
+      "methods": [
+        "get_Priority(0)",
+        "add_ItemInteracted(1)",
+        "remove_ItemInteracted(1)",
+        "ProcessComponents(1)",
+        "TryConsumeInteractionCost(4)",
+        "CanAffordInteractionCost(2)",
+        "CanAffordResourceInteractionCost(1)",
+        "CanAffordItemInteractionCost(1)",
+        "ConsumeInteractionCost(5)",
+        "CanCombineItems(2)",
+        "TryCombineItems(3)",
+        "ResetCombine(0)",
+        "OnItemsConsumed(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_mergingConfigurationModel",
+        "_resourcesConfigurationModel",
+        "_resourcesSystem",
+        "_boardItemConsumerSystem",
+        "_boardSystem",
+        "_itemConsumeSystem",
+        "_boardComponent",
+        "_boardItemCountComponent",
+        "_interactionTrackingComponent",
+        "ItemInteracted"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InventorySocketUnlockPayload",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": [
+        "SlotId"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InventorySocketFlagStatusPayload",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": [
+        "Slots"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InventorySocketFlagStatus",
+      "methods": [
+        ".ctor(2)"
+      ],
+      "fields": [
+        "SlotId",
+        "FlagStatus"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InventorySystem",
+      "methods": [
+        "get_Enabled(0)",
+        "get_ProducerTabEnabled(0)",
+        "get_UnlockedProducerSlotItems(0)",
+        "get_NewProducerSlotItemIds(0)",
+        "get_ConfiguredSlotUnlocks(0)",
+        "get_HasReachedProducerUnlockLevel(0)",
+        "get_NewInventoryAbilities(0)",
+        "IsItemInInventory(1)",
+        "GetItemCountInInventory(1)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "UpdateProducerTabEnabled(0)",
+        "OnGameStarted(0)",
+        "OnLevelUp(0)",
+        "OnGameStateChanged(1)",
+        "OnBoardTypeChanged(1)",
+        "TrySendProducerInventoryNotificationSeenTracking(0)",
+        "IsProducerTabEnabled(0)",
+        "UpdateShowInventoryNotification(0)",
+        "SetupUnlockConfiguration(0)",
+        "ValidateSlotUnlockConfig(1)",
+        "CompareSlotUnlockConfigs(2)",
+        "GetBuildingIndexForProducer(1)",
+        "AttemptItemRemoveFromInventory(1)",
+        "SlotPurchased(0)"
+      ],
+      "fields": [
+        "_inventory",
+        "_producerInventoryComponent",
+        "_boardSystem",
+        "_container",
+        "_configurationModel",
+        "_userProfileService",
+        "_metaConfigurationService",
+        "_playerLevelSystem",
+        "_gameSessionModel",
+        "_notificationDataFactory",
+        "_operationTrackingSystem",
+        "_producerInventoryConfigurationModel",
+        "_boosterModel",
+        "_liveOpsEventModel",
+        "_mergingConfigurationModel",
+        "_boardInteractionSystem",
+        "_undoSellAbuseSystem",
+        "_inventoryModel",
+        "_tutorialDisabled",
+        "_configuredUnlocks",
+        "_recursiveExpendSlotMapping",
+        "_backendSlots",
+        "_unlockedProducerSlotItems",
+        "ShowProducerNotification",
+        "_hasTriggeredSeenNotification"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.InventoryWebSocket",
+      "methods": [
+        "SendUnlockSlot(1)",
+        "SendFlagStateChanged(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_webSocketSender"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.ItemConsumeSystem",
+      "methods": [
+        "CanAffordItemInteractionCost(1)",
+        "TryConsumeInteractionCostItems(4)",
+        "GetConsumedItems(1)",
+        "GetAnyConsumedItems(1)",
+        "TryFindPreferredItemFromHint(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_boardItemCountComponent",
+        "_mergingConfigurationModel",
+        "_boardSystem",
+        "_combiningSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.ItemIdPayload",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": [
+        "ItemId"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.PersistenceSystem",
+      "methods": [
+        "get_HasData(0)",
+        "add_Reloaded(1)",
+        "remove_Reloaded(1)",
+        "InitializeSystem(0)",
+        "EntityCreated(1)",
+        "TryLoad(0)",
+        "LoadKeys(1)",
+        "GetPersistentKey(1)",
+        "DeserializeEntity(2)",
+        "DeserializeEntity(2)",
+        "EntityRemoved(1)",
+        "SerializeComponent(1)",
+        "Save(0)",
+        "CreateSerializationCache(0)",
+        "SerializeAndSave(0)",
+        "SetStorageKeyPrefix(1)",
+        "ClearStorageKeyPrefix(0)",
+        "DeleteDataWithStorageKeyPrefix(1)",
+        "ReloadKeysUsingSerializationPrefix(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_persistentStorageService",
+        "_boosterModel",
+        "_jsonService",
+        "_actionsModel",
+        "_serializationCache",
+        "_createdEntities",
+        "_storeKeyToDeserializeMethod",
+        "_dirtyKeys",
+        "_keysToSaveWithPrefix",
+        "_storageKeyPrefix",
+        "Reloaded"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.PopupSystem",
+      "methods": [
+        "get_DisplayedPopups(0)",
+        "get_RegisteredPopups(0)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "RegisterPopup(2)",
+        "UnregisterPopup(1)",
+        "UpdateRegisteredPopupsData(1)",
+        "RemoveDisplayedPopups(1)",
+        "RemoveRegisteredPopups(1)",
+        "DisplayPopup(1)",
+        "DisplayPopupOnBoardType(3)",
+        "CancelAllPopups(0)",
+        "OnTriggerWasActivated(1)",
+        "GetAllMatchedPopups(2)",
+        "DisplayPopupsByOrderPriority(3)",
+        "HandleAllPopupsDisplayedIfNeeded(2)",
+        "IsPopupDependencyLoaded(1)",
+        "PopupHasDependency(1)",
+        "StartLoadPopupDependency(1)",
+        "LoadDependencies(2)",
+        "HandlePopupDependencyAndThenDisplay(4)",
+        "ActivateIfNeededAndDisplay(4)",
+        "Activate(2)",
+        "CanPopupBeDisplayed(1)",
+        "OnPopupClosed(1)"
+      ],
+      "fields": [
+        "_actionsModel",
+        "_popupsOrderService",
+        "_popupsDataComponent",
+        "_registeredPopups",
+        "_loadedDependenciesPopupsId",
+        "_numOfDisplayedPopups"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.ShowPendingPopupAction",
+      "methods": [
+        "get__popupSystem(0)",
+        "get_Priority(0)",
+        "get_PopupDataContainer(0)",
+        "set_PopupDataContainer(1)",
+        ".ctor(1)",
+        "InternalExecute(0)"
+      ],
+      "fields": [
+        "_systemManager"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.SystemBase",
+      "methods": [
+        "get_Initialized(0)",
+        "get_GameStarted(0)",
+        "get_HasStoredSession(0)",
+        "get_EntityManager(0)",
+        "get_EntityFactory(0)",
+        "get_SystemManager(0)",
+        "get_SignalBus(0)",
+        "add_AllSystemsInitialized(1)",
+        "remove_AllSystemsInitialized(1)",
+        "Initialize(0)",
+        "Dispose(0)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "OnGameStarted(0)",
+        "GamePaused(0)",
+        "GameResumed(0)",
+        "EntityCreated(1)",
+        "EntityRemoved(1)",
+        "GetSystem(0)",
+        "RemoveSystem(0)",
+        "GetComponent(0)",
+        "GetComponents(0)",
+        "IsCooldownBlocked(2)",
+        "IsCooldownBlocked(1)",
+        "IsCooldownBlocked(1)"
+      ],
+      "fields": [
+        "_entityManager",
+        "_entityFactory",
+        "_systemManager",
+        "_signalBus",
+        "_initialized",
+        "_gameStarted",
+        "_persistenceSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.SystemManager",
+      "methods": [
+        "add_Initialized(1)",
+        "remove_Initialized(1)",
+        "get_IsInitialized(0)",
+        "AddSystem(0)",
+        "AddSystem(1)",
+        "InternalAddSystem(1)",
+        "GetSystem(0)",
+        "RemoveSystem(0)",
+        "SortSystems(0)",
+        "InitializeAll(1)",
+        "HasSystem(0)",
+        "Zenject.ITickable.Tick(0)",
+        "UpdateSystems(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_container",
+        "_signalBus",
+        "_actionsModel",
+        "_disposableManager",
+        "_tickableSystems",
+        "_systemsByType",
+        "Initialized",
+        "_initialized"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.SystemPriorities",
+      "methods": [],
+      "fields": [
+        "value__",
+        "InteractionTrackingSystem",
+        "Hints",
+        "Scheduling",
+        "EntityKiller",
+        "VisualState",
+        "InviteFriend",
+        "LiveOpsEvents",
+        "RemoteLiveOpsEvents",
+        "InteractionCostSystem",
+        "BoosterTrigger",
+        "TimeLimitedPostActivation",
+        "Expendable",
+        "Collect",
+        "Producer",
+        "Spawner",
+        "ToolSpawning",
+        "Chargable",
+        "TimeLimitedActivation",
+        "TimeCycle",
+        "ShopOffer",
+        "Popup",
+        "Cards",
+        "Advertisement",
+        "BoardIdleHintSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.TickableSystem`1",
+      "methods": [
+        "get_Priority(0)",
+        "MergeEngine.ECS.Systems.ITickableSystem.Tick(0)",
+        "ProcessComponents(1)",
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.TimeDurationSystem",
+      "methods": [
+        "get_Priority(0)",
+        "ProcessComponents(1)",
+        "AddKillComponentIfNoTimeLeft(1)",
+        "IsLocked(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "KillComponentSource",
+        "_timeSystem",
+        "_boardSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardsFlyCardAction",
+      "methods": [
+        "get_Priority(0)",
+        ".ctor(1)",
+        "InternalExecute(0)"
+      ],
+      "fields": [
+        "_viewRegistryModel",
+        "_cardAnimationInfo"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.ShowUpgradeToPremiumPopupAction",
+      "methods": [
+        "get_Priority(0)",
+        "InternalExecute(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_navigationModel",
+        "_actionsModel",
+        "_cardsAlbumsModel",
+        "_cardsConfigurationModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardsRemoteEventData",
+      "methods": [
+        "get_Type(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "DisplayTriggers",
+        "AlbumId",
+        "SeasonName"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardAnimationInfo",
+      "methods": [
+        "get_Card(0)",
+        "get_StartPosition(0)",
+        "get_StartScale(0)",
+        ".ctor(3)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardsRemoteEventController",
+      "methods": [
+        "get_RemoteBundleName(0)",
+        "get_EventAssetsKeys(0)",
+        "StartEvent(0)",
+        "EndEvent(0)",
+        "ShowEndPopup(1)",
+        "OnAfterAssetsDownloaded(0)",
+        "OnDataUpdated(0)",
+        "TryStartEvent(0)",
+        "TriggerAlbumCompletedAppLoadEvent(0)",
+        "OnEventCreated(0)",
+        "SetupActionTriggerHandler(0)",
+        "OnQueueCardPopup(1)",
+        "OnEventTimeLeftChanged(1)",
+        "OnTriggerActivated(1)",
+        "OnInitialized(0)",
+        "OnDestroy(0)",
+        "OnCheatsShowStartSeason(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_cardsSystem",
+        "_tutorialModel",
+        "_actionsModel",
+        "_remoteServerStatesService",
+        "_boardQueueSystem",
+        "_cardsAlbumsProgressionModel",
+        "_cardsAlbumsModel",
+        "_triggersFrequencyHandlersFactory",
+        "_tutorialsConfigurationModel",
+        "_gameSessionModel",
+        "_startPopupName",
+        "_endPopupName",
+        "_assetsDownloaded",
+        "_eventStarted",
+        "_eventStartFailed",
+        "_triggersFrequencyHandler"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardsRemoteLockedEventController",
+      "methods": [
+        "OnSetData(2)",
+        "OnTimePassed(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_cardsAlbumsModel",
+        "_serverTimeService"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.CardsSystem",
+      "methods": [
+        "get_Priority(0)",
+        "get_Unlocked(0)",
+        "get_NumNewCards(0)",
+        "get_SeasonName(0)",
+        "get_SeasonStartDate(0)",
+        "get_EventId(0)",
+        "get_IsOpeningPackInProgress(0)",
+        "get_IsShowingSets(0)",
+        "get_HasSendableCard(0)",
+        "OnGameStarted(0)",
+        "TryStartOutstandingSeason(0)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "Tick(0)",
+        "StateUpdated(0)",
+        "UpdateCurrentAlbumState(0)",
+        "UpdateFlameAlbumState(0)",
+        "UpdateCurrentAlbum(1)",
+        "OnFlameAlbumChanged(1)",
+        "UpdateNumNewCards(0)",
+        "UpdateUnlocked(0)",
+        "OnNewCardsSeen(1)",
+        "OnAlbumCompleteSeen(1)",
+        "CanStartSeason(2)",
+        "StartSeason(4)"
+      ],
+      "fields": [
+        "_unlocked",
+        "_seasonStartDate",
+        "_eventId",
+        "CurrentLiveOpsTimeLeftSeconds",
+        "FromStartSeasonPopup",
+        "EndedSeasonName",
+        "EndedAlbum",
+        "_cardsAlbumsProgressionModel",
+        "_cardsConfigurationModel",
+        "_cardsService",
+        "_liveOpsRepository",
+        "_cardsFriendsConfigurationModel",
+        "_cardsAlbumsModel",
+        "_flameCardsEventModel",
+        "_remoteSpriteService",
+        "_timeSystem",
+        "_boosterService",
+        "_pendingRewardsService",
+        "_combinedCardsSetsPresentationModel",
+        "_giftsService",
+        "_isShowingSets",
+        "_numNewCards",
+        "isOpeningPackInProgress",
+        "_prepareActivatePromise",
+        "_cards"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.Signals.SeasonStartedSignal",
+      "methods": [
+        "get_SeasonName(0)",
+        "get_SeasonStartDate(0)",
+        ".ctor(2)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.Signals.SeasonalCardsEventActivatedSignal",
+      "methods": [
+        "get_EventId(0)",
+        "get_WithTutorial(0)",
+        ".ctor(2)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.Signals.SeasonalCardsPackReceivedSignal",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Cards.Signals.SeasonalCardsPendingEventCreatedSignal",
+      "methods": [
+        "get_EventId(0)",
+        ".ctor(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tutorials.HintSystem",
+      "methods": [
+        "get_Priority(0)",
+        "get_IsNewHint(0)",
+        "get_HintAsset(0)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "InjectHandHints(0)",
+        "OnEnableChanged(1)",
+        "ResetHint(0)",
+        "RefreshIfNoHintSelected(0)",
+        "RefreshAvailableHints(0)",
+        "ResetTimer(0)",
+        "OnShowHint(1)",
+        "OnHintHandClosed(0)",
+        "StartHinting(2)",
+        "StopHinting(0)",
+        "Tick(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_tutorialsConfigurationModel",
+        "_handHintConfigurationModel",
+        "_container",
+        "_timeSystem",
+        "HintCooldown",
+        "_hintSystemResetter",
+        "_isHinting",
+        "_selectedHint",
+        "_timer"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tutorials.HintSystemResetter",
+      "methods": [
+        "Initialize(3)",
+        "Dispose(0)",
+        "OnNavigationStateChanged(1)",
+        "OnOpenPopupsChanged(0)",
+        "OnActionQueueIdle(0)",
+        "OnGameStarted(0)",
+        "ItemTapped(1)",
+        "ItemDragStarted(1)",
+        "ItemDragEnded(2)",
+        "ItemAddedToBoardFromQueue(0)",
+        "ItemMerged(4)",
+        "ItemProduced(1)",
+        "OnLocationUpgradesAvailableChanged(1)",
+        "OnSellSelectedItem(0)",
+        "OnUndo(0)",
+        "OnIsBuildingMenuOpenChanged(1)",
+        "OnIsBuildingMenuUpgradableChanged(1)",
+        "OnUpgradeLocation(1)",
+        "OnTutorialActiveChanged(1)",
+        "OnOrderSpawned(0)",
+        "OnIslandMoved(0)",
+        "OnOrderCompleted(0)",
+        "OnUnlockingOrUpgradingChanged(1)",
+        "OnIsNotUpgradingOrUnlockingOrWaitingForLevelupChanged(1)",
+        "TryResetHint(0)"
+      ],
+      "fields": [
+        "_boardInteractionSystem",
+        "_boardQueueSystem",
+        "_mergeSystem",
+        "_produceSystem",
+        "_tutorialSystem",
+        "_signalBus",
+        "_metagameModel",
+        "_navigationModel",
+        "_openPopupsModel",
+        "_hasPendingReset",
+        "_isResetRequestedWhilePending",
+        "_hasPendingRefresh",
+        "_onResetTimer",
+        "_onResetHint",
+        "_onRefreshIfNoHintSelected"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tutorials.MergingAndProducerTutorialRecovery",
+      "methods": [
+        ".ctor(3)",
+        "get_IsActive(0)",
+        "TryApplyRecovery(0)",
+        "TryUnboxRecovery(0)",
+        "IsUnboxedItemTypeOnBoardInternal(1)",
+        "IsBoxedAtPosition(2)",
+        "UnboxItemAtPosition(2)"
+      ],
+      "fields": [
+        "TutorialId",
+        "ItemBucket02Id",
+        "UnboxColumn",
+        "UnboxRow",
+        "_entityManager",
+        "_systemManager",
+        "_tutorialProgress"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tutorials.TutorialSystem",
+      "methods": [
+        "get_Tutorials(0)",
+        "get_CurrentTutorial(0)",
+        "get_IsTutorialActive(0)",
+        "get_CurrentTutorialStep(0)",
+        "get_CurrentFinishStepTrigger(0)",
+        "get_SecondCurrentFinishStepTrigger(0)",
+        "get_skipTutorialOverlayAsset(0)",
+        "get_TimeSystem(0)",
+        "get_LastMergeTime(0)",
+        "set_LastMergeTime(1)",
+        "get_LastProduceTime(0)",
+        "set_LastProduceTime(1)",
+        "get_LastTutorialFinishedTime(0)",
+        "set_LastTutorialFinishedTime(1)",
+        "get_TutorialsDisabled(0)",
+        "get_IsPendingNoEnergyTutorial(0)",
+        "set_IsPendingNoEnergyTutorial(1)",
+        "get_IsAnyTutorialActive(0)",
+        "InitializeSystem(0)",
+        "UpdateTutorialForceStartFromConfig(0)",
+        "FinishTutorialInitialization(0)",
+        "ResetInitialTutorialIfNeeded(0)",
+        "InjectTutorials(0)",
+        "ForceCompleteTutorialFired(1)",
+        "MarkVirtualTutorialCompletedFired(1)"
+      ],
+      "fields": [
+        "_tutorialsConfigurationModel",
+        "_container",
+        "_tutorialModel",
+        "_actionsModel",
+        "_navigationModel",
+        "_tutorialService",
+        "_rewardGrantActionModel",
+        "_backendCredentialsModel",
+        "_userProfileService",
+        "_metagameModel",
+        "InitialTutorialName",
+        "_allTutorials",
+        "_tutorialProgressComponent",
+        "_tutorialsInitializing",
+        "_isTutorialActive",
+        "_findTutorialToStart",
+        "_timeSystem",
+        "_isShowingSkipOverlay",
+        "_tutorialTrackedCreatedItemIds",
+        "_tutorialTrackedCreatedItemIdsAtLastStep",
+        "_mergingAndProducerRecovery"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.ITriggersFrequencyHandler",
+      "methods": [
+        "get_RegisteredTriggers(0)",
+        "UpdateTriggers(1)",
+        "RemoveTriggers(1)",
+        "add_TriggerActivated(1)",
+        "remove_TriggerActivated(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.ITriggersFrequencyHandlersFactory",
+      "methods": [
+        "CreateHandler(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggerData",
+      "methods": [
+        ".ctor(3)"
+      ],
+      "fields": [
+        "TriggerType",
+        "TriggersUntilNextActivation",
+        "OriginalTriggersUntilNextActivation"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggerType",
+      "methods": [],
+      "fields": [
+        "value__",
+        "AppLoadResume",
+        "AfterEventStart",
+        "OutOfEnergy",
+        "OutOfHardCurrency",
+        "EventEntrance",
+        "EventOutOfEnergy",
+        "EventOutOfHardCurrency",
+        "Trigger",
+        "OutOfPicks",
+        "PickingPicksPurchase",
+        "OpenTheMeta",
+        "AlbumCompletedAppload",
+        "JokerCardTooltip",
+        "TriggerAppearance",
+        "ClosedGroupPromotionByXButtonGroupOoeInvite",
+        "CruiseControlTrigger",
+        "StarsShop",
+        "ReceivedTokensAndHasEnoughToken",
+        "OutOfExpeditionCurrency",
+        "ExpeditionBalanceClicked",
+        "LevelUp",
+        "OutOfTLZExpeditionCurrency",
+        "TLZExpeditionBalanceClicked",
+        "RedirectedFromMoonShop"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggerTypeToReasonExtension",
+      "methods": [
+        "ToReason(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggersData",
+      "methods": [
+        ".ctor(0)",
+        ".ctor(1)",
+        "GetTriggerDataOfType(1)"
+      ],
+      "fields": [
+        "OriginId",
+        "Triggers"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggersFrequencyHandler",
+      "methods": [
+        "get_RegisteredTriggers(0)",
+        "add_TriggerActivated(1)",
+        "remove_TriggerActivated(1)",
+        ".ctor(3)",
+        "UpdateTriggers(1)",
+        "RemoveTriggers(1)",
+        "OnTriggerWasActivated(1)",
+        "ProcessDisplayTriggers(1)",
+        "CreateTriggersData(2)",
+        "HasRegisteredTrigger(2)",
+        "Dispose(0)"
+      ],
+      "fields": [
+        "_signalBus",
+        "_triggerFrequencyModel",
+        "_triggers",
+        "TriggerActivated"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Triggers.TriggersFrequencyHandlersFactory",
+      "methods": [
+        "CreateHandler(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_actionsModel",
+        "_signalBus",
+        "_triggerFrequencyModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Timing.TimeSystem",
+      "methods": [
+        "get_BoardTimeComponent(0)",
+        "get_ServerDateTime(0)",
+        "get_TotalSecondsNow(0)",
+        "get_CurrentDateTime(0)",
+        "get_DeltaTime(0)",
+        "get_TimeMultiplier(0)",
+        "get_Priority(0)",
+        "get_DeltaTimeToProcess(0)",
+        "ProcessComponents(1)",
+        ".ctor(0)",
+        ".cctor(0)"
+      ],
+      "fields": [
+        "_serverTimeService",
+        "_boardTimeComponent"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TaskAlreadyCompletedException",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TaskGenerator",
+      "methods": [
+        ".ctor(1)",
+        "GenerateMergeTask(5)",
+        "GenerateConsumeItemsOrderTask(1)",
+        "GenerateCompleteXOrdersTask(1)",
+        "GenerateTaskForOrder(1)"
+      ],
+      "fields": [
+        "_tasksComponent"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TaskMissingRequiredItemsException",
+      "methods": [
+        ".ctor(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TaskNotCompletableException",
+      "methods": [
+        ".ctor(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TaskRequirementsSystem",
+      "methods": [
+        "get__disposeActions(0)",
+        "OnGameStarted(0)",
+        "DisposeSystem(0)",
+        "EntityCreated(1)",
+        "UpdateAllRequirements(0)",
+        "UpdateObjectiveMergeItems(0)",
+        "UpdateCompletableObjectiveMergeItems(0)",
+        "UpdateTasksProgress(0)",
+        "UpdateConsumeItemsRequirement(2)",
+        "UpdateConsumeResourceRequirementProgress(1)",
+        "ResourceCountChanged(3)",
+        "BubbleBurstSignalFired(1)",
+        "ShopItemPurchasedSignalFired(1)",
+        "UpdateMergeItemsRequirements(0)",
+        "UpdateCompleteOrdersRequirement(0)",
+        "UpdateCompleteSpecificTasksRequirementProgress(1)",
+        "GetUpdatableTasksWithRequirements(0)",
+        "GetUpdatableRequirements(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_tasksComponent",
+        "_boardCountComponent",
+        "_resourcesSystem",
+        "_ordersSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Tasks.TasksSystem",
+      "methods": [
+        "get_Priority(0)",
+        "get_TaskGenerator(0)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "OnGameStarted(0)",
+        "GetActiveTaskProgressById(1)",
+        "GetTaskProgress(1)",
+        "GetTaskProgress(1)",
+        "GetTaskById(1)",
+        "CompleteInterruptedTasks(0)",
+        "CanCompleteTask(1)",
+        "TryCompleteTask(11)",
+        "GetAccumulatedSurpriseBoxReward(1)",
+        "TryFireCollectAnimation(11)",
+        "CompleteTaskInternalBuildingUx(2)",
+        "CompleteTaskInternal(5)",
+        "GetExtraRewards(1)",
+        "TryGrantPerksRewards(2)",
+        "AddOrderSurpriseBoxAnalytics(2)",
+        "SetTaskCompleted(1)",
+        "FailTask(1)",
+        "DeserializedTask(1)",
+        "DeserializedGeneratedMergeTask(1)",
+        "StartOrGetTaskProgress(2)",
+        "StartNewTask(3)"
+      ],
+      "fields": [
+        "_tasksConfigurationModel",
+        "_mergingConfigurationModel",
+        "_resourcesConfigurationModel",
+        "_gameSessionModel",
+        "_tasksComponent",
+        "_taskRequirementsSystem",
+        "_resourcesSystem",
+        "_boardSelectionModel",
+        "_pendingRewardModel",
+        "_boosterModel",
+        "_userProfileService",
+        "_taskGenerator",
+        "_queueCompleteInterruptedTasks"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.BalanceStateSystem",
+      "methods": [
+        "LoadState(1)",
+        "UpdateResource(2)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_resourcesSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.IRemoteLoadedComponent`1",
+      "methods": [
+        "LoadComponent(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.OrdersStateSystem",
+      "methods": [
+        "get_TaskGenerator(0)",
+        "get_CompletedOrdersCounter(0)",
+        "LoadState(1)",
+        "AppendToState(1)",
+        "LoadOrdersState(1)",
+        "LoadTasksState(2)",
+        "ProcessOrders(1)",
+        "ProcessTasks(1)",
+        "SetConsumeOrdersRequirementOrderCount(2)",
+        "GetAvailableOrderCharacter(0)",
+        "GetAllCompletedOrdersCount(0)",
+        "IsInactiveSpecialChainOrder(1)",
+        "IsInactiveSpecialChainTask(2)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_characterConfigurationModel",
+        "_gameSessionModel",
+        "_orderService",
+        "_playerModel",
+        "_tasksSystem",
+        "_tasksComponent",
+        "_ordersComponent",
+        "_specialChainOrdersComponent",
+        "_completedOrdersCounter"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.RemoteLoadedComponent`2",
+      "methods": [
+        ".ctor(1)",
+        "LoadComponent(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.RemoteLoadedComponent`3",
+      "methods": [
+        ".ctor(2)",
+        "LoadComponent(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.StateSystemBase`1",
+      "methods": [
+        "get_StateContext(0)",
+        "set_StateContext(1)",
+        "LoadState(1)",
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "TryLoadComponent(2)",
+        "LoadStateInternal(1)",
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.TownBuildingsStateSystem",
+      "methods": [
+        "get_CompletedTasks(0)",
+        "get_ActiveTasks(0)",
+        "LoadState(1)",
+        "GetBuildingProgressionCurrentStageIndex(1)",
+        "UpdateBuildingTasks(1)",
+        "GetFullyCompletedBuildingsTasks(0)",
+        "GetSectionIdWithPrefix(1)",
+        "GetSectionName(1)",
+        "GetBuildingCompletedTasks(2)",
+        ".ctor(0)",
+        ".cctor(0)"
+      ],
+      "fields": [
+        "_metagameSystem",
+        "_playerLevelSystem",
+        "_metagameConfigurationModel",
+        "_metaConfigurationService",
+        "SectionNamePrefix",
+        "_activeTasks",
+        "_completedTasks",
+        "BuildingStageNotFoundIndex"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.TownStateSystem",
+      "methods": [
+        "LoadState(1)",
+        "UpdateTownWithResponse(1)",
+        "UpdateUserData(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_playerLevelSystem",
+        "_resourcesSystem",
+        "_metagameSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.TutorialStateSystem",
+      "methods": [
+        "LoadState(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_tutorialProgressComponent",
+        "_tutorialsConfigurationModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Interfaces.IModifiableStateSystem`1",
+      "methods": [
+        "AppendToState(1)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.BoardInventorySlotsStateSystem`1",
+      "methods": [
+        "LoadState(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_inventorySystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.BoardInventoryStateSystem`1",
+      "methods": [
+        "EntitiesRemovalLogic(1)",
+        "GetExistingEntityIds(0)",
+        "ProcessItems(2)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_inventorySystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.BoardItemsStateSystem`1",
+      "methods": [
+        "EntitiesRemovalLogic(1)",
+        "GetExistingEntityIds(0)",
+        "ProcessItems(2)",
+        "ProcessItem(3)",
+        "UpdateTimeLockCapacityState(1)",
+        "HandleDuplicatedEntityPositions(1)",
+        "ValidateTimeCycleComponent(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_mergingConfigurationModel",
+        "_notificationDataFactory",
+        "_boardSystem",
+        "_operationTrackingSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.BoardProducerInventoryStateSystem",
+      "methods": [
+        "ProcessItems(2)",
+        "CreateMissingEntities(2)",
+        "EntitiesRemovalLogic(1)",
+        "GetExistingEntityIds(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_inventorySystem",
+        "_mergingConfigurationModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.BoardQueueStateSystem`1",
+      "methods": [
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "OnBoardSwitched(0)",
+        "LoadState(1)",
+        "ConvertToQueuedItem(1)",
+        "GetItemEntityData(2)",
+        "ShouldLoadStateForDomain(0)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_boardQueueSystem",
+        "_liveOpsEventSystem",
+        "_itemsEntityService",
+        "_pendingRewardsService",
+        "_boosterModel",
+        "_boardQueueExclusionModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.FreeVouchersStateSystem",
+      "methods": [
+        "LoadState(1)",
+        "UpdateFreeBurst(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_systemManager",
+        "_bubbledItemSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.ItemsStateSystemBase`1",
+      "methods": [
+        "EntitiesRemovalLogic(1)",
+        "GetExistingEntityIds(0)",
+        "ProcessItems(2)",
+        "LoadState(1)",
+        "AddNewEntity(1)",
+        "HandleExistingEntities(2)",
+        "TryGetEntity(4)",
+        "TryGetExistingItem(3)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_mergeConfigurationModel",
+        "_operationTrackingService",
+        "ItemsEntityService"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardInventorySlotsStateSystem",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardInventoryStateSystem",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardItemsStateSystem",
+      "methods": [
+        ".ctor(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardQueueStateSystem",
+      "methods": [
+        "ShouldLoadStateForDomain(0)",
+        "LoadState(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_boardEventQueueModel"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardRefillingStateSystem",
+      "methods": [
+        "LoadState(1)",
+        "UpdateResourceRefill(2)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_resourceReplenishmentSystem",
+        "_resourceReplenishmentConfiguration"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventBoardResourceStateSystem",
+      "methods": [
+        "LoadState(1)",
+        "UpdateSpecificResource(1)",
+        "UpdateEventLevel(1)",
+        "UpdateEventXp(1)",
+        "UpdateEventEnergy(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_resourcesSystem",
+        "_playerEventLevelSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.State.Board.Event.EventFreeVouchersStateSystem",
+      "methods": [
+        "InitializeSystem(0)",
+        "LoadState(1)",
+        "UpdateFreeBurst(2)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "_systemManager",
+        "_liveOpsEventSystem"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Shop.PurchaseShopData",
+      "methods": [
+        "get_Item(0)",
+        "set_Item(1)",
+        "get_PurchaseProduct(0)",
+        "set_PurchaseProduct(1)",
+        "get_Source(0)",
+        "set_Source(1)",
+        "get_PromotionId(0)",
+        "get_SaleId(0)",
+        "get_OriginalSku(0)",
+        "get_PurchaseType(0)",
+        "set_PurchaseType(1)",
+        "get_ViewId(0)",
+        "set_ViewId(1)",
+        "get_IsRestore(0)",
+        "get_EventId(0)",
+        "set_EventId(1)",
+        "get_UniqueId(0)",
+        "set_UniqueId(1)",
+        "get_OfferProviderData(0)",
+        "set_OfferProviderData(1)",
+        "get_PurchaseMetadata(0)",
+        "set_PurchaseMetadata(1)",
+        "get_BackendAnalytics(0)",
+        "set_BackendAnalytics(1)",
+        "get_ClientAnalytics(0)"
+      ],
+      "fields": []
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Shop.SectionShopSystem",
+      "methods": [
+        "InitializeSystem(0)",
+        "DisposeSystem(0)",
+        "MoveToInitialCategory(0)",
+        "OnShopConfigurationUpdated(0)",
+        "UpdateShop(0)",
+        "Tick(0)",
+        "RefreshCategory(1)",
+        "PerformOnSuccessfulPurchase(1)",
+        "TryToRefreshStore(0)",
+        "UpdateRefreshData(0)",
+        "ShouldRefreshShopCategory(1)",
+        "IsInCategory(1)",
+        ".ctor(0)"
+      ],
+      "fields": [
+        "refreshShopPromise"
+      ]
+    },
+    {
+      "assembly": "TravelTown.Main.dll",
+      "full_name": "MergeEngine.ECS.Systems.Shop.ShopCategoryKey",
+      "methods": [
+        ".ctor(2)",
+        "GetHashCode(0)",
+        "Equals(1)",
+        "AreStringsEqual(2)",
+        "BothStringsAreNull(2)",
+        "BothStringsHaveAValidValue(2)"
+      ],
+      "fields": [
+        "CategoryItemType",
+        "EventId"
+      ]
+    }
+  ]
+}

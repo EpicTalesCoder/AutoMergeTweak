@@ -40,6 +40,10 @@ jobs:
           xcode-select -p
           xcrun --sdk iphoneos --show-sdk-path
 
+      - name: Run Offline Board QA Unit Tests
+        run: |
+          bash .agents/skills/travel-town-qa-runner/scripts/run_qa_tests.sh
+
       - name: Build .dylib and .deb Package
         run: |
           set -o pipefail

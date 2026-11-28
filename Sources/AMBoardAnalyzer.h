@@ -13,8 +13,26 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
     AMCellStatusEmpty = 0,
     AMCellStatusItem = 1,
     AMCellStatusGenerator = 2,
-    AMCellStatusLockedOrCobweb = 3,
-    AMCellStatusImmobile = 4
+    AMCellStatusGeneratorCooldown = 3,
+    AMCellStatusCobweb = 4,
+    AMCellStatusLocked = 5,
+    AMCellStatusBubble = 6,
+    AMCellStatusImmobile = 7,
+    // Alias giữ tương thích ngược với code cũ
+    AMCellStatusLockedOrCobweb = AMCellStatusLocked
+};
+
+typedef NS_ENUM(NSInteger, AMAutoPlayMode) {
+    AMAutoPlayModeMergeOnly = 0,
+    AMAutoPlayModeFullAuto = 1
+};
+
+typedef NS_ENUM(NSInteger, AMActionType) {
+    AMActionNone = 0,
+    AMActionMergeDrag = 1,
+    AMActionTapOrder = 2,
+    AMActionTapGenerator = 3,
+    AMActionTapPopup = 4
 };
 
 @interface AMBoardCellInfo : NSObject
@@ -42,6 +60,17 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
 @property (nonatomic, assign) CGPoint sourcePoint;
 @property (nonatomic, assign) CGPoint destinationPoint;
 @property (nonatomic, assign) double matchScore; // Thấp hơn = khớp chính xác hơn
+@property (nonatomic, assign) BOOL isCobwebUnlock;
+
+@end
+
+@interface AMGameplayAction : NSObject
+
+@property (nonatomic, assign) AMActionType type;
+@property (nonatomic, strong, nullable) AMMergeMove *mergeMove;
+@property (nonatomic, assign) NSInteger targetCellIndex;
+@property (nonatomic, assign) CGPoint targetPoint;
+@property (nonatomic, copy) NSString *reason;
 
 @end
 
@@ -49,16 +78,26 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
 
 @property (nonatomic, strong) NSArray<AMBoardCellInfo *> *cells;
 @property (nonatomic, strong, nullable) AMMergeMove *suggestedMove;
+@property (nonatomic, strong) AMGameplayAction *recommendedAction;
 
 @property (nonatomic, assign) NSInteger itemCount;
 @property (nonatomic, assign) NSInteger emptyCount;
 @property (nonatomic, assign) NSInteger generatorCount;
+@property (nonatomic, assign) NSInteger generatorCooldownCount;
+@property (nonatomic, assign) NSInteger cobwebCount;
 @property (nonatomic, assign) NSInteger lockedCount;
+@property (nonatomic, assign) NSInteger bubbleCount;
 @property (nonatomic, assign) NSInteger activeBlacklistCount;
+
+@property (nonatomic, assign) BOOL orderReadyDetected;
+@property (nonatomic, assign) CGPoint orderTapPoint;
+@property (nonatomic, assign) BOOL overlayPopupDetected;
+@property (nonatomic, assign) CGPoint popupTapPoint;
 
 @property (nonatomic, assign) BOOL previousDragVerified;
 @property (nonatomic, assign) BOOL previousDragMerged;
 @property (nonatomic, assign) BOOL previousDragSwappedOrBlocked;
+@property (nonatomic, assign) double analysisDurationMs;
 
 @end
 
@@ -67,8 +106,13 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
 /// Tỷ lệ khung bàn cờ mặc định: x [1.5%..98.5%], y [26.5%..83.5%]
 @property (nonatomic, assign) CGRect boardRectRatios;
 
+/// Chế độ hoạt động: Merge Only hoặc Full Auto-Play (Order + Generator + Cobweb + Popup)
+@property (nonatomic, assign) AMAutoPlayMode autoPlayMode;
+
 @property (nonatomic, assign, readonly) NSUInteger scanCycle;
 @property (nonatomic, assign, readonly) NSUInteger mergedCount;
+@property (nonatomic, assign, readonly) NSUInteger ordersCompletedCount;
+@property (nonatomic, assign, readonly) NSUInteger generatorTapsCount;
 @property (nonatomic, assign, readonly) NSUInteger antiLoopBlockCount;
 
 - (instancetype)init;
@@ -76,13 +120,16 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
 /// Phân tích ảnh chụp màn hình (CGImageRef) theo kích thước viewport UIKit (point)
 - (AMBoardScanResult *)analyzeCGImage:(CGImageRef)cgImage viewportSize:(CGSize)viewportSize;
 
-/// Ghi nhận nước đi vừa thực hiện để chu kỳ quét kế tiếp kiểm tra kết quả (merge thành công hay swap/kẹt)
+/// Ghi nhận nước đi Merge vừa thực hiện (tương thích ngược)
 - (void)recordAttemptedMove:(AMMergeMove *)move fromScanResult:(AMBoardScanResult *)scanResult;
 
-/// Xóa lịch sử chống lặp tạm thời
+/// Ghi nhận bất kỳ hành động gameplay nào vừa thực hiện để kiểm chứng ở chu kỳ kế tiếp
+- (void)recordAttemptedAction:(AMGameplayAction *)action fromScanResult:(AMBoardScanResult *)scanResult;
+
+/// Xóa lịch sử chống lặp tạm thời và cooldown generator
 - (void)resetAntiLoopHistory;
 
-/// Reset bộ đếm thống kê
+/// Reset toàn bộ bộ đếm thống kê
 - (void)resetCounters;
 
 @end

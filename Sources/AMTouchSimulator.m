@@ -92,6 +92,10 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
     return self;
 }
 
+- (BOOL)isBusy {
+    return self.isDragging;
+}
+
 - (void)loadIOKitSymbolsIfAvailable {
     void *iokitHandle = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_LAZY);
     if (iokitHandle) {
@@ -199,7 +203,7 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
     return hidEvent;
 }
 
-- (nullable UITouch *)createTouchAtPoint:(CGPoint)point inWindow:(UIWindow *)window {
+- (nullable UITouch *)createTouchAtPoint:(CGPoint)point inWindow:(UIWindow *)window tapCount:(NSUInteger)tapCount {
     if (!window) return nil;
 
     UIView *hitView = [window hitTest:point withEvent:nil];
@@ -218,7 +222,7 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
         [touch setView:hitView];
     }
     if ([touch respondsToSelector:@selector(setTapCount:)]) {
-        [touch setTapCount:1];
+        [touch setTapCount:tapCount];
     }
     if ([touch respondsToSelector:@selector(setIsTap:)]) {
         [touch setIsTap:YES];
@@ -257,7 +261,8 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
 - (void)updateTouch:(UITouch *)touch
           toPoint:(CGPoint)point
          inWindow:(UIWindow *)window
-            phase:(UITouchPhase)phase {
+            phase:(UITouchPhase)phase
+       preserveTap:(BOOL)preserveTap {
     if (!touch || !window) return;
 
     NSTimeInterval now = [[NSProcessInfo processInfo] systemUptime];
@@ -266,7 +271,7 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
             [touch _setIsFirstTouchForView:NO];
         }
         if ([touch respondsToSelector:@selector(setIsTap:)]) {
-            [touch setIsTap:NO];
+            [touch setIsTap:preserveTap];
         }
         if ([touch respondsToSelector:@selector(_setLocationInWindow:resetPrevious:)]) {
             [touch _setLocationInWindow:point resetPrevious:NO];
@@ -352,7 +357,8 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
             [self updateTouch:self.activeTouch
                       toPoint:currentLoc
                      inWindow:self.activeTargetWindow
-                        phase:UITouchPhaseCancelled];
+                        phase:UITouchPhaseCancelled
+                  preserveTap:NO];
         }
 
         self.activeTouch = nil;
@@ -373,11 +379,10 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
     }
 }
 
-- (void)performDragFromPoint:(CGPoint)startPoint
-                     toPoint:(CGPoint)endPoint
-                    duration:(NSTimeInterval)duration
-                  completion:(nullable void (^)(BOOL completed))completion {
-    dispatch_block_t startBlock = ^{
+- (void)performTapAtPoint:(CGPoint)point
+               tapCount:(NSUInteger)tapCount
+             completion:(nullable void (^)(BOOL completed))completion {
+    dispatch_block_t tapBlock = ^{
         if (self.isDragging) {
             [self cancelCurrentDrag];
         }
@@ -388,7 +393,7 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
             return;
         }
 
-        UITouch *touch = [self createTouchAtPoint:startPoint inWindow:targetWindow];
+        UITouch *touch = [self createTouchAtPoint:point inWindow:targetWindow tapCount:tapCount];
         if (!touch) {
             if (completion) completion(NO);
             return;
@@ -402,14 +407,87 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
         self.activeTargetWindow = targetWindow;
         self.pendingCompletion = completion;
 
-        // Bước 1: UITouchPhaseBegan tại ô nguồn
-        [self updateTouch:touch toPoint:startPoint inWindow:targetWindow phase:UITouchPhaseBegan];
+        [self updateTouch:touch toPoint:point inWindow:targetWindow phase:UITouchPhaseBegan preserveTap:YES];
 
-        // Thời gian tối thiểu cho pickup & settle để Unity / game nhận diện đúng thao tác kéo thả
-        NSTimeInterval clampedDuration = MAX(0.18, MIN(duration, 1.2));
-        const NSTimeInterval pickupHold = 0.045;
-        const NSTimeInterval dropHold = 0.045;
-        NSTimeInterval moveDuration = MAX(0.08, clampedDuration - pickupHold - dropHold);
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.045 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (self.dragSessionToken != currentToken || !self.isDragging) return;
+
+            [self updateTouch:touch toPoint:point inWindow:targetWindow phase:UITouchPhaseEnded preserveTap:YES];
+
+            self.activeTouch = nil;
+            self.activeTargetWindow = nil;
+            self.isDragging = NO;
+
+            void (^cb)(BOOL) = self.pendingCompletion;
+            self.pendingCompletion = nil;
+            if (cb) {
+                cb(YES);
+            }
+        });
+    };
+
+    if ([NSThread isMainThread]) {
+        tapBlock();
+    } else {
+        dispatch_async(dispatch_get_main_queue(), tapBlock);
+    }
+}
+
+- (void)performTapAtPoint:(CGPoint)point
+               completion:(nullable void (^)(BOOL completed))completion {
+    [self performTapAtPoint:point tapCount:1 completion:completion];
+}
+
+- (void)performDoubleTapAtPoint:(CGPoint)point
+                     completion:(nullable void (^)(BOOL completed))completion {
+    __weak typeof(self) weakSelf = self;
+    [self performTapAtPoint:point tapCount:1 completion:^(BOOL firstDone) {
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        if (!firstDone || !strongSelf) {
+            if (completion) completion(NO);
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.09 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            [strongSelf performTapAtPoint:point tapCount:2 completion:completion];
+        });
+    }];
+}
+
+- (void)performDragInternalFromPoint:(CGPoint)startPoint
+                             toPoint:(CGPoint)endPoint
+                            duration:(NSTimeInterval)duration
+                          pickupHold:(NSTimeInterval)pickupHold
+                            dropHold:(NSTimeInterval)dropHold
+                          completion:(nullable void (^)(BOOL completed))completion {
+    dispatch_block_t startBlock = ^{
+        if (self.isDragging) {
+            [self cancelCurrentDrag];
+        }
+
+        UIWindow *targetWindow = [self activeGameWindow];
+        if (!targetWindow) {
+            if (completion) completion(NO);
+            return;
+        }
+
+        UITouch *touch = [self createTouchAtPoint:startPoint inWindow:targetWindow tapCount:1];
+        if (!touch) {
+            if (completion) completion(NO);
+            return;
+        }
+
+        self.dragSessionToken++;
+        NSUInteger currentToken = self.dragSessionToken;
+
+        self.isDragging = YES;
+        self.activeTouch = touch;
+        self.activeTargetWindow = targetWindow;
+        self.pendingCompletion = completion;
+
+        [self updateTouch:touch toPoint:startPoint inWindow:targetWindow phase:UITouchPhaseBegan preserveTap:NO];
+
+        NSTimeInterval clampedDuration = MAX(0.14, MIN(duration, 1.2));
+        NSTimeInterval moveDuration = MAX(0.06, clampedDuration - pickupHold - dropHold);
         const NSUInteger totalMoveSteps = 14;
         NSTimeInterval stepInterval = moveDuration / (double)totalMoveSteps;
 
@@ -434,25 +512,21 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
                 double t = (double)currentStep / (double)totalMoveSteps;
                 if (t > 1.0) t = 1.0;
 
-                // Nội suy đường cong smoothstep (ease-in-out) giúp kéo thả tự nhiên
                 double eased = t * t * (3.0 - 2.0 * t);
                 CGPoint nextPoint = CGPointMake(
                     startPoint.x + (endPoint.x - startPoint.x) * eased,
                     startPoint.y + (endPoint.y - startPoint.y) * eased
                 );
 
-                // Bước 2: Nhiều bước UITouchPhaseMoved trung gian
-                [strongSelf updateTouch:touch toPoint:nextPoint inWindow:targetWindow phase:UITouchPhaseMoved];
+                [strongSelf updateTouch:touch toPoint:nextPoint inWindow:targetWindow phase:UITouchPhaseMoved preserveTap:NO];
 
                 if (currentStep >= totalMoveSteps) {
                     [strongSelf stopStepTimer];
 
-                    // Chờ game highlight ô đích rồi mới nhả tay (UITouchPhaseEnded)
                     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(dropHold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                         if (strongSelf.dragSessionToken != currentToken || !strongSelf.isDragging) return;
 
-                        // Bước 3: UITouchPhaseEnded tại ô đích
-                        [strongSelf updateTouch:touch toPoint:endPoint inWindow:targetWindow phase:UITouchPhaseEnded];
+                        [strongSelf updateTouch:touch toPoint:endPoint inWindow:targetWindow phase:UITouchPhaseEnded preserveTap:NO];
 
                         strongSelf.activeTouch = nil;
                         strongSelf.activeTargetWindow = nil;
@@ -476,6 +550,30 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
     } else {
         dispatch_async(dispatch_get_main_queue(), startBlock);
     }
+}
+
+- (void)performDragFromPoint:(CGPoint)startPoint
+                     toPoint:(CGPoint)endPoint
+                    duration:(NSTimeInterval)duration
+                  completion:(nullable void (^)(BOOL completed))completion {
+    [self performDragInternalFromPoint:startPoint
+                               toPoint:endPoint
+                              duration:duration
+                            pickupHold:0.045
+                              dropHold:0.045
+                            completion:completion];
+}
+
+- (void)performSwipeFromPoint:(CGPoint)startPoint
+                      toPoint:(CGPoint)endPoint
+                     duration:(NSTimeInterval)duration
+                   completion:(nullable void (^)(BOOL completed))completion {
+    [self performDragInternalFromPoint:startPoint
+                               toPoint:endPoint
+                              duration:duration
+                            pickupHold:0.015
+                              dropHold:0.015
+                            completion:completion];
 }
 
 @end
