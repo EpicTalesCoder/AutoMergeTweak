@@ -1,0 +1,9 @@
+Package: com.automerge.tweak
+Name: AutoMerge
+Version: 1.0.0
+Architecture: iphoneos-arm
+Description: Auto-merge assistant tweak for 7x9 iOS merge games using CoreGraphics recognition, smooth touch simulation, and a draggable floating menu.
+Maintainer: AutoMergeDev
+Author: AutoMergeDev
+Section: Tweaks
+Depends: mobilesubstrate (>= 0.9.5000)

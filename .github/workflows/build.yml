@@ -1,0 +1,48 @@
+name: Build AutoMerge Tweak
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build .dylib & .deb (Theos macOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Install Theos Dependencies
+        run: |
+          brew update
+          brew install ldid fakeroot xz
+
+      - name: Install Theos
+        run: |
+          git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Verify Xcode iPhoneOS SDK
+        run: |
+          xcode-select -p
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build .dylib and .deb Package
+        run: |
+          make clean package FINALPACKAGE=1 messages=yes
+          mkdir -p build_output
+          find .theos/obj -maxdepth 3 -name "AutoMerge.dylib" -print -exec cp -v {} build_output/ \;
+          cp -v Tweak.plist build_output/
+          cp -v packages/*.deb build_output/
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoMerge-iOS-Build
+          path: build_output/*
+          if-no-files-found: error

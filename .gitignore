@@ -1,0 +1,6 @@
+.theos/
+packages/
+build_output/
+.DS_Store
+*.deb
+*.dylib
