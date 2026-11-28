@@ -312,6 +312,8 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 @property (nonatomic, assign) NSTimeInterval scanDelay;
 @property (nonatomic, assign) NSUInteger sessionToken;
 @property (nonatomic, assign) BOOL cycleInProgress;
+@property (nonatomic, assign) NSInteger lockedSpamCellIndex;
+@property (nonatomic, assign) NSUInteger directSpamTapCount;
 
 @end
 
@@ -330,7 +332,22 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     self = [super init];
     if (self) {
         _analyzer = [[AMBoardAnalyzer alloc] init];
+        NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+        id savedTopY = [defaults objectForKey:@"AMBoardTopRatio"];
+        id savedScale = [defaults objectForKey:@"AMCellAspectScale"];
+        if ([savedTopY isKindOfClass:[NSNumber class]]) {
+            CGRect r = _analyzer.boardRectRatios;
+            r.origin.y = MAX(0.180, MIN(0.350, (CGFloat)[savedTopY doubleValue]));
+            _analyzer.boardRectRatios = r;
+        }
+        if ([savedScale isKindOfClass:[NSNumber class]]) {
+            _analyzer.cellAspectScale = MAX(0.85, MIN(1.15, (CGFloat)[savedScale doubleValue]));
+        }
+
+        _lockedSpamCellIndex = -1;
         _floatingMenu = [[AMFloatingMenuController alloc] initWithDelegate:self];
+        _floatingMenu.analyzer = _analyzer;
+        _floatingMenu.lockedSpamCellIndex = _lockedSpamCellIndex;
         _analysisQueue = dispatch_queue_create("com.automerge.analysis", DISPATCH_QUEUE_SERIAL);
         _scanDelay = 0.50;
         _isRunning = NO;
@@ -420,10 +437,63 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     self.cycleInProgress = YES;
 
     double currentFPS = atomic_load(&sMeasuredFPS);
+    NSUInteger totalGenTaps = self.analyzer.generatorTapsCount + self.directSpamTapCount;
+
+    if (self.analyzer.autoPlayMode == AMAutoPlayModeSpamCell) {
+        if (self.lockedSpamCellIndex < 0 || self.lockedSpamCellIndex >= kAMBoardCellCount) {
+            self.cycleInProgress = NO;
+            [self.floatingMenu updateWithStatusText:@"Chạm ⚡ để chọn ô tia sét"
+                                        mergedCount:self.analyzer.mergedCount
+                                        ordersCount:self.analyzer.ordersCompletedCount
+                                       genTapsCount:totalGenTaps
+                                       blockedCount:self.analyzer.antiLoopBlockCount
+                                                fps:currentFPS
+                                         scanResult:nil];
+            [self scheduleNextCycleWithDelay:0.45 token:token];
+            return;
+        }
+
+        UIWindow *gameWindow = [[AMTouchSimulator sharedSimulator] activeGameWindow];
+        if (!gameWindow || gameWindow.bounds.size.width < 50.0) {
+            self.cycleInProgress = NO;
+            [self scheduleNextCycleWithDelay:0.30 token:token];
+            return;
+        }
+
+        CGPoint targetPt = [self.analyzer centerPointForCellIndex:self.lockedSpamCellIndex
+                                                     viewportSize:gameWindow.bounds.size];
+        NSInteger r = self.lockedSpamCellIndex / kAMBoardCols + 1;
+        NSInteger c = self.lockedSpamCellIndex % kAMBoardCols + 1;
+        self.directSpamTapCount++;
+        totalGenTaps = self.analyzer.generatorTapsCount + self.directSpamTapCount;
+
+        if (self.directSpamTapCount % 10 == 1) {
+            AMQALogAppend([NSString stringWithFormat:@"SPAM ⚡ (%ld,%ld) at (%.1f,%.1f) count=%lu",
+                           (long)r, (long)c, targetPt.x, targetPt.y, (unsigned long)self.directSpamTapCount]);
+        }
+
+        [self.floatingMenu updateWithStatusText:[NSString stringWithFormat:@"Spam ⚡ (%ld,%ld) #%lu",
+                                                 (long)r, (long)c, (unsigned long)self.directSpamTapCount]
+                                    mergedCount:self.analyzer.mergedCount
+                                    ordersCount:self.analyzer.ordersCompletedCount
+                                   genTapsCount:totalGenTaps
+                                   blockedCount:self.analyzer.antiLoopBlockCount
+                                            fps:currentFPS
+                                     scanResult:nil];
+
+        [[AMTouchSimulator sharedSimulator] performTapAtPoint:targetPt completion:^(BOOL completed) {
+            (void)completed;
+            self.cycleInProgress = NO;
+            if (!self.isRunning || self.sessionToken != token) return;
+            [self scheduleNextCycleWithDelay:self.scanDelay token:token];
+        }];
+        return;
+    }
+
     [self.floatingMenu updateWithStatusText:@"Scanning..."
                                 mergedCount:self.analyzer.mergedCount
                                 ordersCount:self.analyzer.ordersCompletedCount
-                               genTapsCount:self.analyzer.generatorTapsCount
+                               genTapsCount:totalGenTaps
                                blockedCount:self.analyzer.antiLoopBlockCount
                                         fps:currentFPS
                                  scanResult:nil];
@@ -440,7 +510,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
             [self.floatingMenu updateWithStatusText:@"Waiting for frame..."
                                         mergedCount:self.analyzer.mergedCount
                                         ordersCount:self.analyzer.ordersCompletedCount
-                                       genTapsCount:self.analyzer.generatorTapsCount
+                                       genTapsCount:(self.analyzer.generatorTapsCount + self.directSpamTapCount)
                                        blockedCount:self.analyzer.antiLoopBlockCount
                                                 fps:atomic_load(&sMeasuredFPS)
                                          scanResult:nil];
@@ -460,6 +530,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                 }
 
                 double fpsNow = atomic_load(&sMeasuredFPS);
+                NSUInteger genTotalNow = self.analyzer.generatorTapsCount + self.directSpamTapCount;
                 AMGameplayAction *action = scanResult.recommendedAction;
 
                 if (!action || action.type == AMActionNone) {
@@ -470,7 +541,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                     [self.floatingMenu updateWithStatusText:msg
                                                 mergedCount:self.analyzer.mergedCount
                                                 ordersCount:self.analyzer.ordersCompletedCount
-                                               genTapsCount:self.analyzer.generatorTapsCount
+                                               genTapsCount:genTotalNow
                                                blockedCount:self.analyzer.antiLoopBlockCount
                                                         fps:fpsNow
                                                  scanResult:scanResult];
@@ -479,6 +550,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                 }
 
                 [self.analyzer recordAttemptedAction:action fromScanResult:scanResult];
+                genTotalNow = self.analyzer.generatorTapsCount + self.directSpamTapCount;
 
                 if (action.type == AMActionMergeDrag && action.mergeMove) {
                     AMMergeMove *move = action.mergeMove;
@@ -497,7 +569,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                     [self.floatingMenu updateWithStatusText:dragMsg
                                                 mergedCount:self.analyzer.mergedCount
                                                 ordersCount:self.analyzer.ordersCompletedCount
-                                               genTapsCount:self.analyzer.generatorTapsCount
+                                               genTapsCount:genTotalNow
                                                blockedCount:self.analyzer.antiLoopBlockCount
                                                         fps:fpsNow
                                                  scanResult:scanResult];
@@ -528,7 +600,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                 [self.floatingMenu updateWithStatusText:tapLabel
                                             mergedCount:self.analyzer.mergedCount
                                             ordersCount:self.analyzer.ordersCompletedCount
-                                           genTapsCount:self.analyzer.generatorTapsCount
+                                           genTapsCount:genTotalNow
                                            blockedCount:self.analyzer.antiLoopBlockCount
                                                     fps:fpsNow
                                              scanResult:scanResult];
@@ -549,15 +621,16 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 - (void)floatingMenuDidToggleRunning:(BOOL)isRunning {
     self.sessionToken++;
     self.isRunning = isRunning;
+    NSUInteger genTotal = self.analyzer.generatorTapsCount + self.directSpamTapCount;
 
     if (isRunning) {
         self.cycleInProgress = NO;
-        AMQALogAppend([NSString stringWithFormat:@"SESSION START | mode=%ld | delay=%.2fs",
-                       (long)self.analyzer.autoPlayMode, self.scanDelay]);
+        AMQALogAppend([NSString stringWithFormat:@"SESSION START | mode=%ld | delay=%.2fs | spamIdx=%ld",
+                       (long)self.analyzer.autoPlayMode, self.scanDelay, (long)self.lockedSpamCellIndex]);
         [self.floatingMenu updateWithStatusText:@"Starting..."
                                     mergedCount:self.analyzer.mergedCount
                                     ordersCount:self.analyzer.ordersCompletedCount
-                                   genTapsCount:self.analyzer.generatorTapsCount
+                                   genTapsCount:genTotal
                                    blockedCount:self.analyzer.antiLoopBlockCount
                                             fps:atomic_load(&sMeasuredFPS)
                                      scanResult:nil];
@@ -568,12 +641,12 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
         AMQALogAppend([NSString stringWithFormat:@"SESSION STOP | merged=%lu orders=%lu genTaps=%lu blk=%lu",
                        (unsigned long)self.analyzer.mergedCount,
                        (unsigned long)self.analyzer.ordersCompletedCount,
-                       (unsigned long)self.analyzer.generatorTapsCount,
+                       (unsigned long)genTotal,
                        (unsigned long)self.analyzer.antiLoopBlockCount]);
         [self.floatingMenu updateWithStatusText:@"Stopped"
                                     mergedCount:self.analyzer.mergedCount
                                     ordersCount:self.analyzer.ordersCompletedCount
-                                   genTapsCount:self.analyzer.generatorTapsCount
+                                   genTapsCount:genTotal
                                    blockedCount:self.analyzer.antiLoopBlockCount
                                             fps:atomic_load(&sMeasuredFPS)
                                      scanResult:nil];
@@ -586,8 +659,36 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 
 - (void)floatingMenuDidChangeMode:(AMAutoPlayMode)mode {
     self.analyzer.autoPlayMode = mode;
-    AMQALogAppend([NSString stringWithFormat:@"MODE SWITCH -> %@",
-                   mode == AMAutoPlayModeFullAuto ? @"FullAuto" : @"MergeOnly"]);
+    NSString *modeName = @"MergeOnly";
+    if (mode == AMAutoPlayModeFullAuto) {
+        modeName = @"FullAuto";
+    } else if (mode == AMAutoPlayModeSpamCell) {
+        modeName = @"SpamCell";
+    }
+    AMQALogAppend([NSString stringWithFormat:@"MODE SWITCH -> %@", modeName]);
+}
+
+- (void)floatingMenuDidSelectSpamCellIndex:(NSInteger)cellIndex {
+    self.lockedSpamCellIndex = cellIndex;
+    self.analyzer.autoPlayMode = AMAutoPlayModeSpamCell;
+    NSInteger r = cellIndex / kAMBoardCols + 1;
+    NSInteger c = cellIndex % kAMBoardCols + 1;
+    AMQALogAppend([NSString stringWithFormat:@"SPAM TARGET SELECTED (%ld,%ld) idx=%ld",
+                   (long)r, (long)c, (long)cellIndex]);
+
+    if (self.isRunning) {
+        self.sessionToken++;
+        self.cycleInProgress = NO;
+        [[AMTouchSimulator sharedSimulator] cancelCurrentDrag];
+        [self runSingleCycleWithToken:self.sessionToken];
+    }
+}
+
+- (void)floatingMenuDidChangeBoardTopRatio:(CGFloat)topRatio cellAspectScale:(CGFloat)aspectScale {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    [defaults setDouble:(double)topRatio forKey:@"AMBoardTopRatio"];
+    [defaults setDouble:(double)aspectScale forKey:@"AMCellAspectScale"];
+    AMQALogAppend([NSString stringWithFormat:@"GRID TUNE topY=%.3f aspectScale=%.2f", topRatio, aspectScale]);
 }
 
 - (void)floatingMenuDidRequestResetBlacklist {
@@ -596,7 +697,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     [self.floatingMenu updateWithStatusText:@"Anti-loop cleared"
                                 mergedCount:self.analyzer.mergedCount
                                 ordersCount:self.analyzer.ordersCompletedCount
-                               genTapsCount:self.analyzer.generatorTapsCount
+                               genTapsCount:(self.analyzer.generatorTapsCount + self.directSpamTapCount)
                                blockedCount:self.analyzer.antiLoopBlockCount
                                         fps:atomic_load(&sMeasuredFPS)
                                  scanResult:nil];
@@ -614,11 +715,15 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
             AMBoardScanResult *res = [self.analyzer analyzeCGImage:cgImage viewportSize:viewportSize];
             CGImageRelease(cgImage);
 
+            CGRect boardRect = [self.analyzer boardRectForViewportSize:viewportSize];
+            CGFloat cw = boardRect.size.width / (CGFloat)kAMBoardCols;
+            CGFloat ch = boardRect.size.height / (CGFloat)kAMBoardRows;
             BOOL geometryOK = ((NSInteger)res.cells.count == kAMBoardCellCount && viewportSize.width > 100 && viewportSize.height > 100);
-            NSString *summary = [NSString stringWithFormat:@"QA %@ | %@ | %.1fms | FPS:%.0f\nE:%ld I:%ld G:%ld W:%ld B:%ld Ord:%d",
+            NSString *summary = [NSString stringWithFormat:@"QA %@ | %@ | Cell:%.1fx%.1f | FPS:%.0f\nE:%ld I:%ld G:%ld W:%ld B:%ld Ord:%d",
                                  geometryOK ? @"PASS" : @"FAIL",
                                  usedMetal ? @"Metal" : @"UIKit",
-                                 res.analysisDurationMs,
+                                 cw,
+                                 ch,
                                  atomic_load(&sMeasuredFPS),
                                  (long)res.emptyCount,
                                  (long)res.itemCount,

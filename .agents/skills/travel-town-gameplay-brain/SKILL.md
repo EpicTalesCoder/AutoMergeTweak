@@ -5,8 +5,8 @@ description: Priority-driven state machine for Travel Town auto-play and anti-lo
 
 # Travel Town Gameplay Brain
 
-## Hai chế độ vận hành (`AMAutoPlayMode`)
-1. **`AMAutoPlayModeMergeOnly` (`Merge Only`):**
+## Ba chế độ vận hành (`AMAutoPlayMode`)
+1. **`AMAutoPlayModeMergeOnly` (`Merge`):**
    - Chỉ phát sinh `AMActionMergeDrag` giữa 2 ô `AMCellStatusItem` giống nhau.
    - Bỏ qua hoàn toàn Generator, Bubble, Locked, Cobweb, Order và Popup.
 2. **`AMAutoPlayModeFullAuto` (`Full Auto`):**
@@ -16,6 +16,9 @@ description: Priority-driven state machine for Travel Town auto-play and anti-lo
    - **P3 — Gộp mở khóa mạng nhện (`AMActionMergeDrag` với `isCobwebUnlock = YES`):** Ưu tiên kéo `Item` thường đè lên ô `Cobweb` khớp `dHash`/`aHash` (trừ `4.0` điểm score để ưu tiên trước).
    - **P4 — Gộp cặp vật phẩm thường (`AMActionMergeDrag`):** So khớp `dHash <= 10`, `aHash <= 10`, `(dDist+aDist) <= 18`, `histOverlap >= 0.72`, `colorDist <= 30.0`, ưu tiên cặp gần nhau.
    - **P5 — Tap Generator xoay vòng (`AMActionTapGenerator`):** Chỉ kích hoạt khi hết cặp ghép, còn ít nhất `>= 2` ô trống (`emptyCount >= 2`), và chọn Generator active theo `generatorRoundRobinCursor`.
+3. **`AMAutoPlayModeSpamCell` (`Spam ⚡`):**
+   - Người dùng chạm nút badge **⚡** cạnh nút tròn nổi rồi chạm trực tiếp vào ô tia sét trên bàn cờ (`lockedSpamCellIndex`).
+   - Bot khóa cố định tọa độ trung tâm ô đó (`centerPointForCellIndex:viewportSize:`) và tap liên tục **chỉ vào ô đã chọn** không cần chụp frame lại, tối ưu cho thao tác xả Energy vào 1 Generator cụ thể (delay tối thiểu `0.08s`).
 
 ## Cơ chế chống lặp vô hạn (Anti-Loop)
 - **Swap Max-Level:** Nếu sau khi kéo `A -> B`, `A` và `B` đổi chỗ cho nhau → khóa cặp `(min(A,B), max(A,B))` trong `15` chu kỳ (gấp đôi mỗi lần lặp tới tối đa `60` chu kỳ).

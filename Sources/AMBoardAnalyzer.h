@@ -18,13 +18,13 @@ typedef NS_ENUM(NSInteger, AMCellStatus) {
     AMCellStatusLocked = 5,
     AMCellStatusBubble = 6,
     AMCellStatusImmobile = 7,
-    // Alias giữ tương thích ngược với code cũ
     AMCellStatusLockedOrCobweb = AMCellStatusLocked
 };
 
 typedef NS_ENUM(NSInteger, AMAutoPlayMode) {
     AMAutoPlayModeMergeOnly = 0,
-    AMAutoPlayModeFullAuto = 1
+    AMAutoPlayModeFullAuto = 1,
+    AMAutoPlayModeSpamCell = 2
 };
 
 typedef NS_ENUM(NSInteger, AMActionType) {
@@ -59,7 +59,7 @@ typedef NS_ENUM(NSInteger, AMActionType) {
 @property (nonatomic, assign) NSInteger destinationIndex;
 @property (nonatomic, assign) CGPoint sourcePoint;
 @property (nonatomic, assign) CGPoint destinationPoint;
-@property (nonatomic, assign) double matchScore; // Thấp hơn = khớp chính xác hơn
+@property (nonatomic, assign) double matchScore;
 @property (nonatomic, assign) BOOL isCobwebUnlock;
 
 @end
@@ -103,10 +103,16 @@ typedef NS_ENUM(NSInteger, AMActionType) {
 
 @interface AMBoardAnalyzer : NSObject
 
-/// Tỷ lệ khung bàn cờ mặc định: x [1.5%..98.5%], y [26.5%..83.5%]
+/// Tỷ lệ ngang và đỉnh bàn cờ: mặc định x=1.5%, width=97%, top=26.2%
 @property (nonatomic, assign) CGRect boardRectRatios;
 
-/// Chế độ hoạt động: Merge Only hoặc Full Auto-Play (Order + Generator + Cobweb + Popup)
+/// Tự động tính chiều cao 9 hàng sao cho mỗi ô vuông chuẩn 1:1 theo chiều rộng (tránh hụt dọc 1-2mm)
+@property (nonatomic, assign) BOOL useSquareCells;
+
+/// Tinh chỉnh chiều cao ô (mặc định 1.00 = ô vuông chuẩn; chỉnh +/- trong menu nếu cần)
+@property (nonatomic, assign) CGFloat cellAspectScale;
+
+/// Chế độ hoạt động: Merge Only / Full Auto / Spam Cell
 @property (nonatomic, assign) AMAutoPlayMode autoPlayMode;
 
 @property (nonatomic, assign, readonly) NSUInteger scanCycle;
@@ -116,6 +122,12 @@ typedef NS_ENUM(NSInteger, AMActionType) {
 @property (nonatomic, assign, readonly) NSUInteger antiLoopBlockCount;
 
 - (instancetype)init;
+
+/// Tính khung bàn cờ chuẩn theo kích thước màn hình (point)
+- (CGRect)boardRectForViewportSize:(CGSize)viewportSize;
+
+/// Lấy tọa độ tâm của một ô (0..62) theo kích thước màn hình (point)
+- (CGPoint)centerPointForCellIndex:(NSInteger)cellIndex viewportSize:(CGSize)viewportSize;
 
 /// Phân tích ảnh chụp màn hình (CGImageRef) theo kích thước viewport UIKit (point)
 - (AMBoardScanResult *)analyzeCGImage:(CGImageRef)cgImage viewportSize:(CGSize)viewportSize;

@@ -81,7 +81,9 @@ typedef struct {
 - (instancetype)init {
     self = [super init];
     if (self) {
-        _boardRectRatios = CGRectMake(0.015, 0.265, 0.970, 0.570);
+        _boardRectRatios = CGRectMake(0.015, 0.262, 0.970, 0.585);
+        _useSquareCells = YES;
+        _cellAspectScale = 1.00;
         _autoPlayMode = AMAutoPlayModeMergeOnly;
         _pairBlacklist = [NSMutableDictionary dictionary];
         _immobileUntilCycle = [NSMutableArray arrayWithCapacity:kAMBoardCellCount];
@@ -94,6 +96,37 @@ typedef struct {
         }
     }
     return self;
+}
+
+- (CGRect)boardRectForViewportSize:(CGSize)viewportSize {
+    if (viewportSize.width <= 1.0 || viewportSize.height <= 1.0) {
+        return CGRectZero;
+    }
+    CGFloat x = viewportSize.width * self.boardRectRatios.origin.x;
+    CGFloat y = viewportSize.height * self.boardRectRatios.origin.y;
+    CGFloat w = viewportSize.width * self.boardRectRatios.size.width;
+    CGFloat h = 0.0;
+    if (self.useSquareCells) {
+        CGFloat cellW = w / (CGFloat)kAMBoardCols;
+        CGFloat scale = (self.cellAspectScale > 0.5 && self.cellAspectScale < 1.5) ? self.cellAspectScale : 1.0;
+        h = cellW * (CGFloat)kAMBoardRows * scale;
+    } else {
+        h = viewportSize.height * self.boardRectRatios.size.height;
+    }
+    return CGRectMake(x, y, w, h);
+}
+
+- (CGPoint)centerPointForCellIndex:(NSInteger)cellIndex viewportSize:(CGSize)viewportSize {
+    if (cellIndex < 0 || cellIndex >= kAMBoardCellCount) {
+        return CGPointZero;
+    }
+    CGRect board = [self boardRectForViewportSize:viewportSize];
+    CGFloat cw = board.size.width / (CGFloat)kAMBoardCols;
+    CGFloat ch = board.size.height / (CGFloat)kAMBoardRows;
+    NSInteger row = cellIndex / kAMBoardCols;
+    NSInteger col = cellIndex % kAMBoardCols;
+    return CGPointMake(board.origin.x + (col + 0.5) * cw,
+                       board.origin.y + (row + 0.5) * ch);
 }
 
 - (void)resetAntiLoopHistory {
@@ -420,14 +453,20 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
         return feat;
     }
 
-    // 4. Bộ lọc 2: Biểu tượng tia sét màu vàng ở góc dưới phải [70%..96%] (Generator)
-    NSInteger brX0 = x0 + (NSInteger)(cw * 0.70);
-    NSInteger brX1 = x0 + (NSInteger)(cw * 0.96);
-    NSInteger brY0 = y0 + (NSInteger)(ch * 0.70);
-    NSInteger brY1 = y0 + (NSInteger)(ch * 0.96);
+    // 4. Bộ lọc 2: Biểu tượng tia sét màu vàng/cam rực ở góc dưới phải [69%..97%] (Generator)
+    // Bao quát cả viền vàng cam (Hue ~20-35) và phần tâm tia sét vàng sáng (Sat >= 0.42),
+    // đồng thời kiểm tra mật độ tại vùng lõi góc ngoài [74%..97%] để tránh nhận nhầm vật phẩm vàng ở giữa ô.
+    NSInteger brX0 = x0 + (NSInteger)(cw * 0.69);
+    NSInteger brX1 = x0 + (NSInteger)(cw * 0.97);
+    NSInteger brY0 = y0 + (NSInteger)(ch * 0.69);
+    NSInteger brY1 = y0 + (NSInteger)(ch * 0.97);
+    NSInteger outerX0 = x0 + (NSInteger)(cw * 0.74);
+    NSInteger outerY0 = y0 + (NSInteger)(ch * 0.74);
 
     NSInteger yellowBoltPixels = 0;
     NSInteger brTotal = 0;
+    NSInteger outerYellowPixels = 0;
+    NSInteger outerTotal = 0;
     for (NSInteger y = brY0; y < brY1; y++) {
         const uint8_t *rowPtr = rgba + (size_t)y * bytesPerRow;
         for (NSInteger x = brX0; x < brX1; x++) {
@@ -436,15 +475,25 @@ static AMCellFeature AMExtractCellFeature(const uint8_t *rgba,
             double h, s, v;
             AMRGBToHSV(r, g, b, &h, &s, &v);
 
-            if (h >= 34.0 && h <= 64.0 && s >= 0.62 && v >= 0.72 &&
-                r >= 195 && g >= 155 && ((int)r - (int)b) >= 110) {
+            BOOL isBoltColor = (h >= 20.0 && h <= 66.0 && s >= 0.42 && v >= 0.68 &&
+                                r >= 180 && g >= 120 && ((int)r - (int)b) >= 70);
+            if (isBoltColor) {
                 yellowBoltPixels++;
             }
             brTotal++;
+
+            if (x >= outerX0 && y >= outerY0) {
+                if (isBoltColor) {
+                    outerYellowPixels++;
+                }
+                outerTotal++;
+            }
         }
     }
 
-    if (brTotal > 0 && ((double)yellowBoltPixels / (double)brTotal) >= 0.08) {
+    double boltRatio = (brTotal > 0) ? ((double)yellowBoltPixels / (double)brTotal) : 0.0;
+    double outerRatio = (outerTotal > 0) ? ((double)outerYellowPixels / (double)outerTotal) : 0.0;
+    if (boltRatio >= 0.045 && outerRatio >= 0.025) {
         feat.status = AMCellStatusGenerator;
         return feat;
     }
@@ -765,12 +814,7 @@ static BOOL AMDetectPopupOverlay(const uint8_t *rgba,
     AMCellFeature features[kAMBoardCellCount];
     NSMutableArray<AMBoardCellInfo *> *cellInfos = [NSMutableArray arrayWithCapacity:kAMBoardCellCount];
 
-    CGRect boardPtRect = CGRectMake(
-        viewportSize.width * self.boardRectRatios.origin.x,
-        viewportSize.height * self.boardRectRatios.origin.y,
-        viewportSize.width * self.boardRectRatios.size.width,
-        viewportSize.height * self.boardRectRatios.size.height
-    );
+    CGRect boardPtRect = [self boardRectForViewportSize:viewportSize];
     CGFloat cellPtW = boardPtRect.size.width / (CGFloat)kAMBoardCols;
     CGFloat cellPtH = boardPtRect.size.height / (CGFloat)kAMBoardRows;
 

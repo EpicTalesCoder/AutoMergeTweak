@@ -27,6 +27,12 @@ static void DrawLightningBadge(uint8_t *buf, size_t w, size_t h, CGRect cell) {
     FillRectRGBA(buf, w, h, CGRectMake(cell.origin.x + cell.size.width * 0.72, cell.origin.y + cell.size.height * 0.72, cell.size.width * 0.20, cell.size.height * 0.20), 255, 215, 20);
 }
 
+static void DrawTravelTownPaleLightningBadge(uint8_t *buf, size_t w, size_t h, CGRect cell) {
+    // Realistic diagonal lightning icon in bottom-right [62%..95%]: amber border + pale-yellow highlight (~5-6% of corner ROI)
+    FillRectRGBA(buf, w, h, CGRectMake(cell.origin.x + cell.size.width * 0.67, cell.origin.y + cell.size.height * 0.70, cell.size.width * 0.14, cell.size.height * 0.12), 245, 168, 42);
+    FillRectRGBA(buf, w, h, CGRectMake(cell.origin.x + cell.size.width * 0.72, cell.origin.y + cell.size.height * 0.75, cell.size.width * 0.11, cell.size.height * 0.14), 252, 242, 138);
+}
+
 static void DrawBubbleItem(uint8_t *buf, size_t w, size_t h, CGRect cell) {
     DrawTestItem(buf, w, h, cell, 220, 50, 60, 240, 190, 40);
     // Specular cyan-white highlight at top-left bubble rim [12%..34%]
@@ -68,9 +74,10 @@ int main(void) {
         uint8_t *buf = (uint8_t *)calloc(w * h, 4);
         assert(buf != NULL);
 
-        CGRect boardPx = CGRectMake(w * 0.015, h * 0.265, w * 0.970, h * 0.570);
-        double cw = boardPx.size.width / 7.0;
-        double ch = boardPx.size.height / 9.0;
+        double bw = w * 0.970;
+        double cw = bw / 7.0;
+        double ch = cw; // Exact 1:1 square cells matching real board geometry
+        CGRect boardPx = CGRectMake(w * 0.015, h * 0.262, bw, ch * 9.0);
 
         CGRect (^cellRect)(int, int) = ^CGRect(int r, int c) {
             return CGRectMake(boardPx.origin.x + c * cw, boardPx.origin.y + r * ch, cw, ch);
@@ -104,6 +111,10 @@ int main(void) {
         CGImageRelease(img1);
 
         assert((NSInteger)res1.cells.count == 63);
+        // Verify 1:1 square cell geometry across all 63 cells
+        for (AMBoardCellInfo *cell in res1.cells) {
+            assert(fabs(cell.rectInPoints.size.width - cell.rectInPoints.size.height) < 0.05);
+        }
         assert(res1.generatorCount == 1);
         assert(res1.bubbleCount == 1);
         assert(res1.lockedCount == 1);
@@ -187,8 +198,24 @@ int main(void) {
         assert(rg3.recommendedAction.type == AMActionNone);
         printf("[QA-05] PASS: Generator cooldown triggered after 2 empty taps\n");
 
+        // QA-07: Pale-yellow/amber Travel Town lightning bolt detection at bottom rows + Spam Cell center accuracy
+        resetBoard();
+        [analyzer resetCounters];
+        analyzer.autoPlayMode = AMAutoPlayModeSpamCell;
+        DrawTestItem(buf, w, h, cellRect(6, 5), 55, 130, 210, 195, 220, 245);
+        DrawTravelTownPaleLightningBadge(buf, w, h, cellRect(6, 5));
+        CGImageRef imgPaleBolt = CreateImageFromRGBA(buf, w, h);
+        AMBoardScanResult *resPale = [analyzer analyzeCGImage:imgPaleBolt viewportSize:vp];
+        CGImageRelease(imgPaleBolt);
+        AMBoardCellInfo *boltCell = resPale.cells[(NSUInteger)(6 * 7 + 5)];
+        assert(boltCell.status == AMCellStatusGenerator);
+        CGPoint spamPt = [analyzer centerPointForCellIndex:(6 * 7 + 5) viewportSize:vp];
+        assert(fabs(spamPt.x - CGRectGetMidX(boltCell.rectInPoints)) < 0.05);
+        assert(fabs(spamPt.y - CGRectGetMidY(boltCell.rectInPoints)) < 0.05);
+        printf("[QA-07] PASS: Travel Town amber/pale lightning bolt detected & 1:1 Spam Cell center verified\n");
+
         free(buf);
-        printf("ALL 6 QA SCENARIOS PASSED!\n");
+        printf("ALL 7 QA SCENARIOS PASSED!\n");
     }
     return 0;
 }

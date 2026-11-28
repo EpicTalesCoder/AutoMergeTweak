@@ -13,16 +13,20 @@ Trong mục **Assets** của bản Release mới nhất:
 - **`AutoMerge-iOS-Build.zip`** — Gói nén toàn bộ các file trên.
 
 ## Tính năng & Cơ chế QA đã bổ sung
-- **Hai chế độ:** `Merge Only` (chỉ kéo gộp cặp hợp lệ) và `Full Auto` (tự xử lý Popup → Giao đơn hàng xanh trên Order Bar → Kéo mở khóa ô mạng nhện → Gộp cặp thường → Tap Generator xoay vòng có tự động Cooldown).
-- **Bộ lọc đầy đủ:** Bỏ qua ô trống nền cát xen kẽ, Generator tia sét vàng, Bubble viền phản chiếu sáng, ô khóa tối và cặp swap/kẹt (Anti-loop).
-- **QA Tools trong Menu nổi:** `Grid: ON/OFF` (vẽ lưới 7×9 + dải Order Bar), `QA HUD: ON/OFF` (hiển thị FPS, Scan ms, số ô theo loại), `Run QA Check`, và ghi log QA vào `Documents/AutoMerge_QA.log`.
+- **Ba chế độ hoạt động:**
+  - `Merge`: Chỉ kéo gộp các cặp vật phẩm giống nhau.
+  - `Full Auto`: Tự xử lý Popup → Giao đơn hàng xanh trên Order Bar → Kéo mở khóa ô mạng nhện → Gộp cặp thường → Tap Generator xoay vòng có Cooldown.
+  - `Spam ⚡` *(Mới)*: Bấm nút badge **⚡** cạnh nút tròn nổi (hoặc chọn `Chọn ô ⚡` trong menu) rồi chạm vào ô tia sét bất kỳ trên bàn cờ để tự động spam liên tục **chỉ vào đúng ô đó** (tốc độ xuống tới `0.08s`).
+- **Lưới chuẩn ô vuông 1:1 & Căn chỉnh trực tiếp:** Tự động tính chiều cao 9 hàng theo đúng chiều rộng mỗi ô (`cellH == cellW`) để không bị hụt 1–2mm chiều dọc trên màn hình tỷ lệ 19.5:9, kèm 4 nút `Y− / Y+ / H− / H+` tinh chỉnh trực tiếp khi bật `Grid: ON` (tự lưu).
+- **Bộ lọc đầy đủ:** Bỏ qua ô trống nền cát xen kẽ, Generator tia sét vàng/vàng nhạt/cam (`[69%..97%]`), Bubble viền phản chiếu sáng, ô khóa tối và cặp swap/kẹt (Anti-loop).
+- **QA Tools trong Menu nổi:** `Grid: ON/OFF` (vẽ lưới 7×9 vuông 1:1 + ô đang khóa `⚡` + Order Bar), `QA HUD: ON/OFF` (hiển thị FPS, Scan ms, số ô theo loại), `Run QA Check`, và ghi log QA vào `Documents/AutoMerge_QA.log`.
 
 ## Bộ 5 Agent Skills (`.agents/skills/`)
 1. `travel-town-il2cpp-mapper`: Đọc `global-metadata.dat` v29/v31 bằng Python (`scripts/inspect_il2cpp.py`) + bản đồ class thực tế `2.12.1841`.
 2. `travel-town-vision-state`: Cảm biến CoreGraphics (dHash/aHash, histogram RGB làm mượt, HSV badge, Order Bar, Popup Scrim).
 3. `travel-town-gameplay-brain`: State Machine ưu tiên thao tác & chống lặp vô hạn.
 4. `travel-town-touch-and-hud`: Giả lập Tap/Double-Tap/Drag/Swipe (`UITouch`/`IOHIDEvent`), Metal `CAMetalLayer` capture, QA HUD & logger.
-5. `travel-town-qa-runner`: Bộ unit test 6 kịch bản QA tự động (`scripts/run_qa_tests.sh`).
+5. `travel-town-qa-runner`: Bộ unit test 7 kịch bản QA tự động (`scripts/run_qa_tests.sh`).
 
 ## Lưu ý khi tự nhúng vào `.ipa` (Non-Jailbreak)
 1. Đặt file vào đúng `Payload/<TenApp>.app/Frameworks/AutoMerge.dylib` (viết đúng chữ hoa `Frameworks/` và `AutoMerge.dylib`).

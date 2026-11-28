@@ -7,6 +7,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)floatingMenuDidToggleRunning:(BOOL)isRunning;
 - (void)floatingMenuDidChangeDelay:(NSTimeInterval)delaySeconds;
 - (void)floatingMenuDidChangeMode:(AMAutoPlayMode)mode;
+- (void)floatingMenuDidSelectSpamCellIndex:(NSInteger)cellIndex;
+- (void)floatingMenuDidChangeBoardTopRatio:(CGFloat)topRatio cellAspectScale:(CGFloat)aspectScale;
 - (void)floatingMenuDidRequestResetBlacklist;
 - (void)floatingMenuDidRequestQACheck;
 @end
@@ -17,16 +19,19 @@ NS_ASSUME_NONNULL_BEGIN
 @interface AMFloatingMenuController : NSObject
 
 @property (nonatomic, weak, nullable) id<AMFloatingMenuDelegate> delegate;
+@property (nonatomic, weak, nullable) AMBoardAnalyzer *analyzer;
 @property (nonatomic, strong, readonly) AMOverlayWindow *overlayWindow;
 
 @property (nonatomic, assign) BOOL isRunning;
 @property (nonatomic, assign) NSTimeInterval scanDelay;
 @property (nonatomic, assign) AMAutoPlayMode autoPlayMode;
+@property (nonatomic, assign) NSInteger lockedSpamCellIndex;
 @property (nonatomic, assign) BOOL showDebugGrid;
 @property (nonatomic, assign) BOOL showQAHud;
 
 - (instancetype)initWithDelegate:(nullable id<AMFloatingMenuDelegate>)delegate;
 - (void)attachAndShowIfNeeded;
+- (void)enterSpamCellPickerMode;
 - (void)updateWithStatusText:(NSString *)statusText
                  mergedCount:(NSUInteger)mergedCount
                  ordersCount:(NSUInteger)ordersCount
