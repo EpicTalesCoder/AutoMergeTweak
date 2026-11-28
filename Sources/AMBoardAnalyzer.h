@@ -3,9 +3,11 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-static const NSInteger kAMBoardCols = 7;
-static const NSInteger kAMBoardRows = 9;
-static const NSInteger kAMBoardCellCount = 63;
+enum {
+    kAMBoardCols = 7,
+    kAMBoardRows = 9,
+    kAMBoardCellCount = 63
+};
 
 typedef NS_ENUM(NSInteger, AMCellStatus) {
     AMCellStatusEmpty = 0,

@@ -3,11 +3,13 @@
 #import <stdlib.h>
 #import <string.h>
 
-static const NSInteger kAMBinsPerChannel = 16;
-static const NSInteger kAMHistBins = 48; // 16 bins R + 16 bins G + 16 bins B (smoothed)
-static const NSInteger kAMDefaultSwapBlacklistCycles = 15;
-static const NSInteger kAMMaxBlacklistCycles = 60;
-static const NSInteger kAMImmobileBlacklistCycles = 12;
+enum {
+    kAMBinsPerChannel = 16,
+    kAMHistBins = 48, // 16 bins R + 16 bins G + 16 bins B (smoothed)
+    kAMDefaultSwapBlacklistCycles = 15,
+    kAMMaxBlacklistCycles = 60,
+    kAMImmobileBlacklistCycles = 12
+};
 
 typedef struct {
     BOOL valid;
@@ -18,7 +20,7 @@ typedef struct {
     double meanG;
     double meanB;
     double stdDevLuma;
-    float hist[48];
+    float hist[kAMHistBins];
 } AMCellFeature;
 
 @interface AMBlacklistedPairEntry : NSObject
