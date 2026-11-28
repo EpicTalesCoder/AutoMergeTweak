@@ -2,41 +2,50 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+typedef NS_ENUM(NSInteger, AMVisualTouchPhase) {
+    AMVisualTouchPhasePrepareTap = 0,
+    AMVisualTouchPhaseTapDown = 1,
+    AMVisualTouchPhasePrepareDrag = 2,
+    AMVisualTouchPhaseDragMove = 3,
+    AMVisualTouchPhaseEnded = 4,
+    AMVisualTouchPhaseCancelled = 5
+};
+
+/// Điều khiển giả lập chạm, double tap, vuốt và kéo thả mượt mà (UIKit + IOHIDEvent fallback)
 @interface AMTouchSimulator : NSObject
 
 + (instancetype)sharedSimulator;
 
-/// Window của menu nổi (sẽ bị bỏ qua khi tìm UIWindow của game và hit-test)
+@property (nonatomic, assign, readonly) BOOL isDragging;
+@property (nonatomic, assign, readonly) BOOL isBusy;
+
+/// Cửa sổ overlay của menu nổi (sẽ bị bỏ qua khi tìm UIWindow của game)
 @property (nonatomic, weak, nullable) UIWindow *ignoredWindow;
 
-/// Trạng thái đang thực hiện thao tác chạm / kéo thả
-@property (nonatomic, readonly) BOOL isDragging;
-@property (nonatomic, readonly) BOOL isBusy;
+/// Thời gian tay mèo lướt tới trước khi chạm xuống (giúp nhìn rõ "sẽ click / sẽ swipe")
+@property (nonatomic, assign) NSTimeInterval visualPreApproachDuration;
 
-/// Tìm UIWindow chính đang hiển thị của game (hỗ trợ iOS 13+ connectedScenes và các bản cũ hơn)
+/// Callback cập nhật hiệu ứng tay mèo đồng bộ từng pha chạm/vuốt trên màn hình
+@property (nonatomic, copy, nullable) void (^visualTouchHandler)(AMVisualTouchPhase phase, CGPoint point, CGPoint destinationPoint);
+
 - (nullable UIWindow *)activeGameWindow;
 
-/// Giả lập chạm đơn tại point (tọa độ point trong activeGameWindow)
 - (void)performTapAtPoint:(CGPoint)point
                completion:(nullable void (^)(BOOL completed))completion;
 
-/// Giả lập chạm đúp tại point (dùng thu thập coin/energy hoặc mở rương)
 - (void)performDoubleTapAtPoint:(CGPoint)point
                      completion:(nullable void (^)(BOOL completed))completion;
 
-/// Giả lập thao tác chạm và kéo mượt mà từ startPoint tới endPoint (tọa độ point trong activeGameWindow)
 - (void)performDragFromPoint:(CGPoint)startPoint
                      toPoint:(CGPoint)endPoint
                     duration:(NSTimeInterval)duration
                   completion:(nullable void (^)(BOOL completed))completion;
 
-/// Giả lập thao tác vuốt nhanh (ví dụ cuộn thanh đơn hàng)
 - (void)performSwipeFromPoint:(CGPoint)startPoint
                       toPoint:(CGPoint)endPoint
                      duration:(NSTimeInterval)duration
                    completion:(nullable void (^)(BOOL completed))completion;
 
-/// Hủy thao tác cảm ứng hiện tại (gửi UITouchPhaseCancelled nếu đang giữ ngón tay giả)
 - (void)cancelCurrentDrag;
 
 @end

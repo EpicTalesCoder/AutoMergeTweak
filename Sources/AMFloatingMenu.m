@@ -1,4 +1,6 @@
 #import "AMFloatingMenu.h"
+#import "AMCatAssets.h"
+#import <QuartzCore/QuartzCore.h>
 #import <math.h>
 
 @implementation AMOverlayWindow
@@ -182,8 +184,14 @@
 @property (nonatomic, strong) UIView *targetPickerOverlayView;
 @property (nonatomic, strong) UILabel *pickerHintLabel;
 
+@property (nonatomic, strong) CAShapeLayer *pawDragTrailLayer;
+@property (nonatomic, strong) UIImageView *catPawImageView;
+@property (nonatomic, assign) NSUInteger pawHideToken;
+@property (nonatomic, assign) BOOL lastVisualWasDrag;
+
 @property (nonatomic, strong) UIView *floatingContainer;
 @property (nonatomic, strong) UIButton *mainToggleButton;
+@property (nonatomic, strong) UIImageView *catAvatarImageView;
 @property (nonatomic, strong) UIButton *boltPickButton;
 @property (nonatomic, strong) UIButton *settingsBadgeButton;
 @property (nonatomic, strong) UILabel *miniCountLabel;
@@ -332,7 +340,32 @@
     [cancelPickerBtn addTarget:self action:@selector(exitSpamCellPickerMode) forControlEvents:UIControlEventTouchUpInside];
     [self.targetPickerOverlayView addSubview:cancelPickerBtn];
 
-    // 1b. QA Telemetry HUD banner ở cạnh trên
+    // 1b. Đường dẫn swipe & tay mèo giả lập thao tác (không chặn cảm ứng)
+    self.pawDragTrailLayer = [CAShapeLayer layer];
+    self.pawDragTrailLayer.frame = bounds;
+    self.pawDragTrailLayer.fillColor = [UIColor clearColor].CGColor;
+    self.pawDragTrailLayer.strokeColor = [UIColor colorWithRed:1.0 green:0.48 blue:0.72 alpha:0.86].CGColor;
+    self.pawDragTrailLayer.lineWidth = 3.5;
+    self.pawDragTrailLayer.lineCap = kCALineCapRound;
+    self.pawDragTrailLayer.lineDashPattern = @[@6, @5];
+    self.pawDragTrailLayer.hidden = YES;
+    [self.rootCanvas.layer addSublayer:self.pawDragTrailLayer];
+
+    UIImage *catPawImg = AMLoadEmbeddedCatPawImage();
+    self.catPawImageView = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 56.0, 56.0)];
+    self.catPawImageView.image = catPawImg;
+    self.catPawImageView.contentMode = UIViewContentModeScaleAspectFit;
+    self.catPawImageView.userInteractionEnabled = NO;
+    self.catPawImageView.layer.anchorPoint = CGPointMake(kAMCatPawHotspotX, kAMCatPawHotspotY);
+    self.catPawImageView.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.catPawImageView.layer.shadowOpacity = 0.32;
+    self.catPawImageView.layer.shadowRadius = 4.0;
+    self.catPawImageView.layer.shadowOffset = CGSizeMake(0.0, 4.0);
+    self.catPawImageView.hidden = YES;
+    self.catPawImageView.alpha = 0.0;
+    [self.rootCanvas addSubview:self.catPawImageView];
+
+    // 1c. QA Telemetry HUD banner ở cạnh trên
     self.qaHudLabel = [[UILabel alloc] initWithFrame:CGRectMake(12.0, 46.0, bounds.size.width - 24.0, 36.0)];
     self.qaHudLabel.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     self.qaHudLabel.backgroundColor = [UIColor colorWithRed:0.05 green:0.07 blue:0.10 alpha:0.84];
@@ -349,39 +382,47 @@
     self.qaHudLabel.hidden = YES;
     [self.rootCanvas addSubview:self.qaHudLabel];
 
-    // 2. Nút tròn nổi có thể kéo thả (+ nút ⚡ chọn nhanh ô spam & nút ⚙ cài đặt)
+    // 2. Nút tròn nổi hình mặt mèo kích cỡ bong bóng chat (+ nút ⚡ chọn nhanh ô spam & nút ⚙ cài đặt)
     CGFloat btnSize = 56.0;
     CGFloat startX = bounds.size.width - btnSize - 20.0;
     CGFloat startY = MAX(96.0, bounds.size.height * 0.20);
 
-    self.floatingContainer = [[UIView alloc] initWithFrame:CGRectMake(startX, startY, btnSize + 14.0, btnSize + 12.0)];
+    self.floatingContainer = [[UIView alloc] initWithFrame:CGRectMake(startX, startY, btnSize + 14.0, btnSize + 16.0)];
     self.floatingContainer.backgroundColor = [UIColor clearColor];
     [self.rootCanvas addSubview:self.floatingContainer];
 
     self.mainToggleButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.mainToggleButton.frame = CGRectMake(7.0, 6.0, btnSize, btnSize);
+    self.mainToggleButton.backgroundColor = [UIColor colorWithRed:1.0 green:0.94 blue:0.82 alpha:0.98];
     self.mainToggleButton.layer.cornerRadius = btnSize * 0.5;
-    self.mainToggleButton.layer.borderWidth = 2.2;
+    self.mainToggleButton.layer.borderWidth = 2.4;
     self.mainToggleButton.layer.shadowColor = [UIColor blackColor].CGColor;
     self.mainToggleButton.layer.shadowOffset = CGSizeMake(0, 3);
     self.mainToggleButton.layer.shadowOpacity = 0.45;
     self.mainToggleButton.layer.shadowRadius = 5.0;
-    self.mainToggleButton.titleLabel.numberOfLines = 2;
-    self.mainToggleButton.titleLabel.textAlignment = NSTextAlignmentCenter;
-    self.mainToggleButton.titleLabel.font = [UIFont boldSystemFontOfSize:10.5];
     [self.mainToggleButton addTarget:self action:@selector(handleMainButtonTap) forControlEvents:UIControlEventTouchUpInside];
     [self.floatingContainer addSubview:self.mainToggleButton];
 
-    self.miniCountLabel = [[UILabel alloc] initWithFrame:CGRectMake(4.0, btnSize - 10.0, btnSize - 8.0, 14.0)];
-    self.miniCountLabel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.88];
+    self.catAvatarImageView = [[UIImageView alloc] initWithFrame:self.mainToggleButton.bounds];
+    self.catAvatarImageView.image = AMLoadEmbeddedCatBubbleImage();
+    self.catAvatarImageView.contentMode = UIViewContentModeScaleAspectFill;
+    self.catAvatarImageView.layer.cornerRadius = btnSize * 0.5;
+    self.catAvatarImageView.clipsToBounds = YES;
+    self.catAvatarImageView.userInteractionEnabled = NO;
+    [self.mainToggleButton addSubview:self.catAvatarImageView];
+
+    self.miniCountLabel = [[UILabel alloc] initWithFrame:CGRectMake(7.0, 6.0 + btnSize - 10.0, btnSize, 15.0)];
+    self.miniCountLabel.backgroundColor = [UIColor colorWithWhite:0.08 alpha:0.90];
     self.miniCountLabel.textColor = [UIColor whiteColor];
-    self.miniCountLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.5 weight:UIFontWeightSemibold];
+    self.miniCountLabel.font = [UIFont monospacedDigitSystemFontOfSize:9.0 weight:UIFontWeightBold];
     self.miniCountLabel.textAlignment = NSTextAlignmentCenter;
-    self.miniCountLabel.layer.cornerRadius = 7.0;
+    self.miniCountLabel.layer.cornerRadius = 7.5;
     self.miniCountLabel.layer.masksToBounds = YES;
-    self.miniCountLabel.text = @"0";
+    self.miniCountLabel.layer.borderWidth = 0.8;
+    self.miniCountLabel.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.25].CGColor;
+    self.miniCountLabel.text = @"OFF";
     self.miniCountLabel.userInteractionEnabled = NO;
-    [self.mainToggleButton addSubview:self.miniCountLabel];
+    [self.floatingContainer addSubview:self.miniCountLabel];
 
     self.boltPickButton = [UIButton buttonWithType:UIButtonTypeCustom];
     self.boltPickButton.frame = CGRectMake(0.0, 0.0, 26.0, 26.0);
@@ -558,28 +599,30 @@
 
 - (void)refreshAppearance {
     if (self.isRunning) {
+        self.catAvatarImageView.alpha = 1.0;
         if (self.autoPlayMode == AMAutoPlayModeSpamCell) {
-            self.mainToggleButton.backgroundColor = [UIColor colorWithRed:0.86 green:0.56 blue:0.06 alpha:0.95];
-            self.mainToggleButton.layer.borderColor = [UIColor colorWithRed:1.0 green:0.90 blue:0.25 alpha:1.0].CGColor;
+            self.mainToggleButton.layer.borderColor = [UIColor colorWithRed:1.0 green:0.84 blue:0.15 alpha:1.0].CGColor;
+            self.miniCountLabel.backgroundColor = [UIColor colorWithRed:0.78 green:0.48 blue:0.04 alpha:0.96];
             if (self.lockedSpamCellIndex >= 0 && self.lockedSpamCellIndex < kAMBoardCellCount) {
                 NSInteger r = self.lockedSpamCellIndex / kAMBoardCols + 1;
                 NSInteger c = self.lockedSpamCellIndex % kAMBoardCols + 1;
-                [self.mainToggleButton setTitle:[NSString stringWithFormat:@"⚡%ld,%ld\n▶", (long)r, (long)c] forState:UIControlStateNormal];
+                self.miniCountLabel.text = [NSString stringWithFormat:@"⚡%ld,%ld", (long)r, (long)c];
             } else {
-                [self.mainToggleButton setTitle:@"⚡\n▶" forState:UIControlStateNormal];
+                self.miniCountLabel.text = @"⚡ ON";
             }
         } else {
-            self.mainToggleButton.backgroundColor = [UIColor colorWithRed:0.12 green:0.68 blue:0.38 alpha:0.94];
-            self.mainToggleButton.layer.borderColor = [UIColor colorWithRed:0.45 green:1.0 blue:0.68 alpha:1.0].CGColor;
-            [self.mainToggleButton setTitle:(self.autoPlayMode == AMAutoPlayModeFullAuto ? @"AUTO\n▶" : @"MRG\n▶") forState:UIControlStateNormal];
+            self.mainToggleButton.layer.borderColor = [UIColor colorWithRed:0.25 green:0.95 blue:0.55 alpha:1.0].CGColor;
+            self.miniCountLabel.backgroundColor = [UIColor colorWithRed:0.10 green:0.62 blue:0.34 alpha:0.96];
+            self.miniCountLabel.text = (self.autoPlayMode == AMAutoPlayModeFullAuto ? @"AUTO ▶" : @"MRG ▶");
         }
 
         self.panelStartStopButton.backgroundColor = [UIColor colorWithRed:0.84 green:0.24 blue:0.24 alpha:1.0];
         [self.panelStartStopButton setTitle:@"STOP BOT" forState:UIControlStateNormal];
     } else {
-        self.mainToggleButton.backgroundColor = [UIColor colorWithRed:0.14 green:0.16 blue:0.22 alpha:0.92];
-        self.mainToggleButton.layer.borderColor = [UIColor colorWithWhite:0.78 alpha:0.75].CGColor;
-        [self.mainToggleButton setTitle:@"OFF\n❚❚" forState:UIControlStateNormal];
+        self.catAvatarImageView.alpha = 0.88;
+        self.mainToggleButton.layer.borderColor = [UIColor colorWithWhite:0.78 alpha:0.85].CGColor;
+        self.miniCountLabel.backgroundColor = [UIColor colorWithWhite:0.10 alpha:0.90];
+        self.miniCountLabel.text = @"OFF";
 
         self.panelStartStopButton.backgroundColor = [UIColor colorWithRed:0.14 green:0.70 blue:0.40 alpha:1.0];
         [self.panelStartStopButton setTitle:@"START BOT" forState:UIControlStateNormal];
@@ -857,7 +900,17 @@
     dispatch_block_t uiUpdate = ^{
         self.panelStatusLabel.text = [NSString stringWithFormat:@"Status: %@", statusText ?: @""];
         NSUInteger primaryBadgeCount = (self.autoPlayMode == AMAutoPlayModeSpamCell) ? genTapsCount : mergedCount;
-        self.miniCountLabel.text = [NSString stringWithFormat:@"%lu", (unsigned long)primaryBadgeCount];
+        if (self.isRunning) {
+            if (self.autoPlayMode == AMAutoPlayModeSpamCell) {
+                self.miniCountLabel.text = [NSString stringWithFormat:@"⚡ %lu", (unsigned long)primaryBadgeCount];
+            } else {
+                self.miniCountLabel.text = [NSString stringWithFormat:@"%@ %lu",
+                                            (self.autoPlayMode == AMAutoPlayModeFullAuto ? @"AUTO" : @"MRG"),
+                                            (unsigned long)primaryBadgeCount];
+            }
+        } else {
+            self.miniCountLabel.text = [NSString stringWithFormat:@"OFF • %lu", (unsigned long)primaryBadgeCount];
+        }
         self.statsLabel.text = [NSString stringWithFormat:@"M:%lu • Ord:%lu • Gen:%lu • Blk:%lu",
                                 (unsigned long)mergedCount,
                                 (unsigned long)ordersCount,
@@ -902,6 +955,165 @@
         block();
     } else {
         dispatch_async(dispatch_get_main_queue(), block);
+    }
+}
+
+#pragma mark - Cat Paw Visual Touch Feedback
+
+- (void)spawnTapRippleAtPoint:(CGPoint)point {
+    if (!self.rootCanvas) return;
+    CGFloat size = 26.0;
+    UIView *ripple = [[UIView alloc] initWithFrame:CGRectMake(point.x - size * 0.5, point.y - size * 0.5, size, size)];
+    ripple.backgroundColor = [UIColor colorWithRed:1.0 green:0.55 blue:0.75 alpha:0.28];
+    ripple.layer.cornerRadius = size * 0.5;
+    ripple.layer.borderWidth = 2.4;
+    ripple.layer.borderColor = [UIColor colorWithRed:1.0 green:0.45 blue:0.70 alpha:0.95].CGColor;
+    ripple.userInteractionEnabled = NO;
+    [self.rootCanvas insertSubview:ripple belowSubview:self.catPawImageView];
+
+    ripple.transform = CGAffineTransformMakeScale(0.45, 0.45);
+    [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
+        ripple.transform = CGAffineTransformMakeScale(1.85, 1.85);
+        ripple.alpha = 0.0;
+    } completion:^(BOOL finished) {
+        (void)finished;
+        [ripple removeFromSuperview];
+    }];
+}
+
+- (void)updateDragTrailFromPoint:(CGPoint)startPoint toPoint:(CGPoint)endPoint {
+    if (!self.pawDragTrailLayer) return;
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    [path moveToPoint:startPoint];
+    [path addLineToPoint:endPoint];
+    [path moveToPoint:CGPointMake(endPoint.x + 8.0, endPoint.y)];
+    [path addArcWithCenter:endPoint radius:8.0 startAngle:0.0 endAngle:(CGFloat)(M_PI * 2.0) clockwise:YES];
+
+    [CATransaction begin];
+    [CATransaction setDisableActions:YES];
+    self.pawDragTrailLayer.frame = self.rootCanvas.bounds;
+    self.pawDragTrailLayer.path = path.CGPath;
+    self.pawDragTrailLayer.hidden = NO;
+    [CATransaction commit];
+}
+
+- (void)handleVisualTouchPhase:(AMVisualTouchPhase)phase
+                         point:(CGPoint)point
+              destinationPoint:(CGPoint)destinationPoint {
+    if (!self.rootCanvas || !self.catPawImageView) return;
+
+    [self.rootCanvas insertSubview:self.catPawImageView belowSubview:self.floatingContainer];
+
+    if (phase == AMVisualTouchPhasePrepareTap || phase == AMVisualTouchPhasePrepareDrag) {
+        self.pawHideToken++;
+        BOOL isDrag = (phase == AMVisualTouchPhasePrepareDrag);
+        self.lastVisualWasDrag = isDrag;
+
+        if (isDrag) {
+            [self updateDragTrailFromPoint:point toPoint:destinationPoint];
+        } else {
+            self.pawDragTrailLayer.hidden = YES;
+            self.pawDragTrailLayer.path = NULL;
+        }
+
+        [self.catPawImageView.layer removeAllAnimations];
+        BOOL wasHidden = (self.catPawImageView.hidden || self.catPawImageView.alpha < 0.15);
+        self.catPawImageView.hidden = NO;
+
+        if (wasHidden) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            self.catPawImageView.layer.position = CGPointMake(point.x + 18.0, point.y + 22.0);
+            self.catPawImageView.alpha = 0.0;
+            self.catPawImageView.transform = CGAffineTransformScale(CGAffineTransformMakeRotation(0.10), 1.22, 1.22);
+            [CATransaction commit];
+        }
+
+        [UIView animateWithDuration:0.065
+                              delay:0
+                            options:(UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState)
+                         animations:^{
+            self.catPawImageView.layer.position = CGPointMake(point.x + 3.0, point.y + 4.0);
+            self.catPawImageView.alpha = 1.0;
+            self.catPawImageView.transform = CGAffineTransformMakeScale(1.06, 1.06);
+        } completion:nil];
+        return;
+    }
+
+    if (phase == AMVisualTouchPhaseTapDown) {
+        self.pawHideToken++;
+        BOOL wasHidden = (self.catPawImageView.hidden || self.catPawImageView.alpha < 0.15);
+        self.catPawImageView.hidden = NO;
+        if (wasHidden) {
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            self.catPawImageView.layer.position = CGPointMake(point.x + 10.0, point.y + 12.0);
+            self.catPawImageView.alpha = 0.7;
+            self.catPawImageView.transform = CGAffineTransformMakeScale(1.12, 1.12);
+            [CATransaction commit];
+        }
+
+        [self spawnTapRippleAtPoint:point];
+        [UIView animateWithDuration:0.04
+                              delay:0
+                            options:(UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState)
+                         animations:^{
+            self.catPawImageView.layer.position = point;
+            self.catPawImageView.alpha = 1.0;
+            self.catPawImageView.transform = CGAffineTransformScale(CGAffineTransformMakeRotation(-0.07), 0.85, 0.85);
+        } completion:nil];
+        return;
+    }
+
+    if (phase == AMVisualTouchPhaseDragMove) {
+        self.pawHideToken++;
+        self.lastVisualWasDrag = YES;
+        self.catPawImageView.hidden = NO;
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        self.catPawImageView.layer.position = point;
+        self.catPawImageView.alpha = 1.0;
+        self.catPawImageView.transform = CGAffineTransformScale(CGAffineTransformMakeRotation(-0.04), 0.88, 0.88);
+        [CATransaction commit];
+        [self updateDragTrailFromPoint:point toPoint:destinationPoint];
+        return;
+    }
+
+    if (phase == AMVisualTouchPhaseEnded || phase == AMVisualTouchPhaseCancelled) {
+        self.pawDragTrailLayer.hidden = YES;
+        self.pawDragTrailLayer.path = NULL;
+        if (phase == AMVisualTouchPhaseEnded && self.lastVisualWasDrag) {
+            [self spawnTapRippleAtPoint:point];
+        }
+        self.lastVisualWasDrag = NO;
+
+        NSUInteger token = self.pawHideToken;
+        [UIView animateWithDuration:0.06
+                              delay:0
+                            options:(UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionBeginFromCurrentState)
+                         animations:^{
+            if (phase == AMVisualTouchPhaseEnded) {
+                self.catPawImageView.layer.position = CGPointMake(point.x + 6.0, point.y + 8.0);
+            }
+            self.catPawImageView.transform = CGAffineTransformMakeScale(1.04, 1.04);
+        } completion:nil];
+
+        NSTimeInterval linger = (phase == AMVisualTouchPhaseCancelled) ? 0.02 : 0.14;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(linger * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            if (self.pawHideToken != token) return;
+            [UIView animateWithDuration:0.14
+                                  delay:0
+                                options:(UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState)
+                             animations:^{
+                self.catPawImageView.alpha = 0.0;
+                self.catPawImageView.transform = CGAffineTransformScale(CGAffineTransformMakeRotation(0.08), 1.18, 1.18);
+            } completion:^(BOOL finished) {
+                (void)finished;
+                if (self.pawHideToken == token) {
+                    self.catPawImageView.hidden = YES;
+                }
+            }];
+        });
     }
 }
 

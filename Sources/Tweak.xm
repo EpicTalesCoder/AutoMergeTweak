@@ -359,6 +359,25 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
     dispatch_block_t block = ^{
         [self.floatingMenu attachAndShowIfNeeded];
         [AMTouchSimulator sharedSimulator].ignoredWindow = self.floatingMenu.overlayWindow;
+
+        __weak typeof(self) weakSelf = self;
+        [AMTouchSimulator sharedSimulator].visualTouchHandler = ^(AMVisualTouchPhase phase, CGPoint point, CGPoint destinationPoint) {
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (!strongSelf) return;
+            UIWindow *gameWindow = [[AMTouchSimulator sharedSimulator] activeGameWindow];
+            UIWindow *overlayWindow = strongSelf.floatingMenu.overlayWindow;
+            CGPoint ptOverlay = point;
+            CGPoint dstOverlay = destinationPoint;
+            if (gameWindow && overlayWindow && gameWindow != overlayWindow) {
+                ptOverlay = [gameWindow convertPoint:point toWindow:overlayWindow];
+                dstOverlay = [gameWindow convertPoint:destinationPoint toWindow:overlayWindow];
+            }
+            if (overlayWindow && overlayWindow.rootViewController.view) {
+                ptOverlay = [overlayWindow convertPoint:ptOverlay toView:overlayWindow.rootViewController.view];
+                dstOverlay = [overlayWindow convertPoint:dstOverlay toView:overlayWindow.rootViewController.view];
+            }
+            [strongSelf.floatingMenu handleVisualTouchPhase:phase point:ptOverlay destinationPoint:dstOverlay];
+        };
     };
 
     if ([NSThread isMainThread]) {
@@ -481,6 +500,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
                                             fps:currentFPS
                                      scanResult:nil];
 
+        [[AMTouchSimulator sharedSimulator] setVisualPreApproachDuration:(self.scanDelay < 0.22 ? 0.0 : 0.06)];
         [[AMTouchSimulator sharedSimulator] performTapAtPoint:targetPt completion:^(BOOL completed) {
             (void)completed;
             self.cycleInProgress = NO;
@@ -489,6 +509,8 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
         }];
         return;
     }
+
+    [[AMTouchSimulator sharedSimulator] setVisualPreApproachDuration:0.07];
 
     [self.floatingMenu updateWithStatusText:@"Scanning..."
                                 mergedCount:self.analyzer.mergedCount

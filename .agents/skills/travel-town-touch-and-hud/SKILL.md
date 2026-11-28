@@ -16,6 +16,9 @@ description: Non-jailbreak iOS touch simulation (Tap, Double-Tap, Smoothstep Dra
 
 ## Chụp màn hình Metal & QA Telemetry (`Sources/Tweak.xm`, `Sources/AMFloatingMenu.m`)
 - **Metal Hook không dùng CydiaSubstrate:** `AutoMerge_LOGOS_DEFAULT_GENERATOR = internal` trong `Makefile` chuyển `%hook CAMetalLayer` sang Objective-C runtime thuần (`objc_getClass` + `method_setImplementation`), loại bỏ hoàn toàn dependency `CydiaSubstrate.framework`.
+- **Hiệu ứng Tay mèo & Bong bóng mèo (`Sources/AMCatAssets.h`, `Resources/cat_bubble.png`, `Resources/cat_paw.png`):**
+  - Nút nổi kích cỡ bong bóng chat (`56×56 pt`, `@3x` `168×168`) nhúng trực tiếp qua `NSData` không cần bundle phụ bên ngoài.
+  - `visualTouchHandler` truyền `AMVisualTouchPhase` (`PrepareTap`, `TapDown`, `PrepareDrag`, `DragMove`, `Ended`, `Cancelled`) để hiển thị tay mèo lướt tới trước khi chạm/kéo, vẽ đường dẫn nét đứt và gợn hồng mà không chặn sự kiện cảm ứng (`userInteractionEnabled = NO`).
 - **QA HUD & Log:**
   - Bật `QA HUD: ON` trong Floating Panel để theo dõi `FPS | Scan ms | E/I/G/W/B | M/O/Blk`.
   - Bấm `Run QA Check` để tự kiểm tra ngay pipeline chụp khung hình (`Metal` vs `UIKit`), kích thước lưới 63 ô và thời gian phân tích.

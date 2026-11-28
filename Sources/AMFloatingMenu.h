@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import "AMBoardAnalyzer.h"
+#import "AMTouchSimulator.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -32,6 +33,9 @@ NS_ASSUME_NONNULL_BEGIN
 - (instancetype)initWithDelegate:(nullable id<AMFloatingMenuDelegate>)delegate;
 - (void)attachAndShowIfNeeded;
 - (void)enterSpamCellPickerMode;
+- (void)handleVisualTouchPhase:(AMVisualTouchPhase)phase
+                         point:(CGPoint)point
+              destinationPoint:(CGPoint)destinationPoint;
 - (void)updateWithStatusText:(NSString *)statusText
                  mergedCount:(NSUInteger)mergedCount
                  ordersCount:(NSUInteger)ordersCount

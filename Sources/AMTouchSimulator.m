@@ -87,9 +87,22 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
 - (instancetype)init {
     self = [super init];
     if (self) {
+        _visualPreApproachDuration = 0.07;
         [self loadIOKitSymbolsIfAvailable];
     }
     return self;
+}
+
+- (void)emitVisualPhase:(AMVisualTouchPhase)phase point:(CGPoint)point destinationPoint:(CGPoint)destinationPoint {
+    void (^handler)(AMVisualTouchPhase, CGPoint, CGPoint) = self.visualTouchHandler;
+    if (!handler) return;
+    if ([NSThread isMainThread]) {
+        handler(phase, point, destinationPoint);
+    } else {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            handler(phase, point, destinationPoint);
+        });
+    }
 }
 
 - (BOOL)isBusy {
@@ -359,6 +372,9 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
                      inWindow:self.activeTargetWindow
                         phase:UITouchPhaseCancelled
                   preserveTap:NO];
+            [self emitVisualPhase:AMVisualTouchPhaseCancelled point:currentLoc destinationPoint:currentLoc];
+        } else {
+            [self emitVisualPhase:AMVisualTouchPhaseCancelled point:CGPointZero destinationPoint:CGPointZero];
         }
 
         self.activeTouch = nil;
@@ -393,37 +409,58 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
             return;
         }
 
-        UITouch *touch = [self createTouchAtPoint:point inWindow:targetWindow tapCount:tapCount];
-        if (!touch) {
-            if (completion) completion(NO);
-            return;
-        }
-
         self.dragSessionToken++;
         NSUInteger currentToken = self.dragSessionToken;
 
         self.isDragging = YES;
-        self.activeTouch = touch;
+        self.activeTouch = nil;
         self.activeTargetWindow = targetWindow;
         self.pendingCompletion = completion;
 
-        [self updateTouch:touch toPoint:point inWindow:targetWindow phase:UITouchPhaseBegan preserveTap:YES];
+        NSTimeInterval leadIn = (tapCount <= 1) ? MAX(0.0, MIN(self.visualPreApproachDuration, 0.14)) : 0.0;
 
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.045 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        void (^executeTap)(void) = ^{
             if (self.dragSessionToken != currentToken || !self.isDragging) return;
-
-            [self updateTouch:touch toPoint:point inWindow:targetWindow phase:UITouchPhaseEnded preserveTap:YES];
-
-            self.activeTouch = nil;
-            self.activeTargetWindow = nil;
-            self.isDragging = NO;
-
-            void (^cb)(BOOL) = self.pendingCompletion;
-            self.pendingCompletion = nil;
-            if (cb) {
-                cb(YES);
+            UIWindow *winNow = self.activeTargetWindow ?: [self activeGameWindow];
+            UITouch *touch = winNow ? [self createTouchAtPoint:point inWindow:winNow tapCount:tapCount] : nil;
+            if (!touch) {
+                self.isDragging = NO;
+                self.activeTargetWindow = nil;
+                void (^cb)(BOOL) = self.pendingCompletion;
+                self.pendingCompletion = nil;
+                [self emitVisualPhase:AMVisualTouchPhaseCancelled point:point destinationPoint:point];
+                if (cb) cb(NO);
+                return;
             }
-        });
+
+            self.activeTouch = touch;
+            [self emitVisualPhase:AMVisualTouchPhaseTapDown point:point destinationPoint:point];
+            [self updateTouch:touch toPoint:point inWindow:winNow phase:UITouchPhaseBegan preserveTap:YES];
+
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.045 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (self.dragSessionToken != currentToken || !self.isDragging) return;
+
+                [self updateTouch:touch toPoint:point inWindow:winNow phase:UITouchPhaseEnded preserveTap:YES];
+                [self emitVisualPhase:AMVisualTouchPhaseEnded point:point destinationPoint:point];
+
+                self.activeTouch = nil;
+                self.activeTargetWindow = nil;
+                self.isDragging = NO;
+
+                void (^cb)(BOOL) = self.pendingCompletion;
+                self.pendingCompletion = nil;
+                if (cb) {
+                    cb(YES);
+                }
+            });
+        };
+
+        if (leadIn > 0.005) {
+            [self emitVisualPhase:AMVisualTouchPhasePrepareTap point:point destinationPoint:point];
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(leadIn * NSEC_PER_SEC)), dispatch_get_main_queue(), executeTap);
+        } else {
+            executeTap();
+        }
     };
 
     if ([NSThread isMainThread]) {
@@ -470,79 +507,101 @@ static const uint32_t kAMIOHIDFieldDigitizerIsDisplayIntegrated = 0xB0019u;
             return;
         }
 
-        UITouch *touch = [self createTouchAtPoint:startPoint inWindow:targetWindow tapCount:1];
-        if (!touch) {
-            if (completion) completion(NO);
-            return;
-        }
-
         self.dragSessionToken++;
         NSUInteger currentToken = self.dragSessionToken;
 
         self.isDragging = YES;
-        self.activeTouch = touch;
+        self.activeTouch = nil;
         self.activeTargetWindow = targetWindow;
         self.pendingCompletion = completion;
 
-        [self updateTouch:touch toPoint:startPoint inWindow:targetWindow phase:UITouchPhaseBegan preserveTap:NO];
+        NSTimeInterval leadIn = MAX(0.0, MIN(self.visualPreApproachDuration, 0.14));
 
-        NSTimeInterval clampedDuration = MAX(0.14, MIN(duration, 1.2));
-        NSTimeInterval moveDuration = MAX(0.06, clampedDuration - pickupHold - dropHold);
-        const NSUInteger totalMoveSteps = 14;
-        NSTimeInterval stepInterval = moveDuration / (double)totalMoveSteps;
-
-        __block NSUInteger currentStep = 0;
-
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pickupHold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        void (^beginDrag)(void) = ^{
             if (self.dragSessionToken != currentToken || !self.isDragging) return;
+            UIWindow *winNow = self.activeTargetWindow ?: [self activeGameWindow];
+            UITouch *touch = winNow ? [self createTouchAtPoint:startPoint inWindow:winNow tapCount:1] : nil;
+            if (!touch) {
+                self.isDragging = NO;
+                self.activeTargetWindow = nil;
+                void (^cb)(BOOL) = self.pendingCompletion;
+                self.pendingCompletion = nil;
+                [self emitVisualPhase:AMVisualTouchPhaseCancelled point:startPoint destinationPoint:endPoint];
+                if (cb) cb(NO);
+                return;
+            }
 
-            dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-            self.stepTimer = timer;
-            uint64_t intervalNs = (uint64_t)MAX(0.008 * NSEC_PER_SEC, stepInterval * NSEC_PER_SEC);
-            dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 0), intervalNs, (uint64_t)(2 * NSEC_PER_MSEC));
+            self.activeTouch = touch;
+            [self emitVisualPhase:AMVisualTouchPhaseTapDown point:startPoint destinationPoint:endPoint];
+            [self updateTouch:touch toPoint:startPoint inWindow:winNow phase:UITouchPhaseBegan preserveTap:NO];
 
-            __weak typeof(self) weakSelf = self;
-            dispatch_source_set_event_handler(timer, ^{
-                __strong typeof(weakSelf) strongSelf = weakSelf;
-                if (!strongSelf || strongSelf.dragSessionToken != currentToken || !strongSelf.isDragging) {
-                    return;
-                }
+            NSTimeInterval clampedDuration = MAX(0.14, MIN(duration, 1.2));
+            NSTimeInterval moveDuration = MAX(0.06, clampedDuration - pickupHold - dropHold);
+            const NSUInteger totalMoveSteps = 14;
+            NSTimeInterval stepInterval = moveDuration / (double)totalMoveSteps;
 
-                currentStep++;
-                double t = (double)currentStep / (double)totalMoveSteps;
-                if (t > 1.0) t = 1.0;
+            __block NSUInteger currentStep = 0;
 
-                double eased = t * t * (3.0 - 2.0 * t);
-                CGPoint nextPoint = CGPointMake(
-                    startPoint.x + (endPoint.x - startPoint.x) * eased,
-                    startPoint.y + (endPoint.y - startPoint.y) * eased
-                );
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(pickupHold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                if (self.dragSessionToken != currentToken || !self.isDragging) return;
 
-                [strongSelf updateTouch:touch toPoint:nextPoint inWindow:targetWindow phase:UITouchPhaseMoved preserveTap:NO];
+                dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+                self.stepTimer = timer;
+                uint64_t intervalNs = (uint64_t)MAX(0.008 * NSEC_PER_SEC, stepInterval * NSEC_PER_SEC);
+                dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 0), intervalNs, (uint64_t)(2 * NSEC_PER_MSEC));
 
-                if (currentStep >= totalMoveSteps) {
-                    [strongSelf stopStepTimer];
+                __weak typeof(self) weakSelf = self;
+                dispatch_source_set_event_handler(timer, ^{
+                    __strong typeof(weakSelf) strongSelf = weakSelf;
+                    if (!strongSelf || strongSelf.dragSessionToken != currentToken || !strongSelf.isDragging) {
+                        return;
+                    }
 
-                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(dropHold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                        if (strongSelf.dragSessionToken != currentToken || !strongSelf.isDragging) return;
+                    currentStep++;
+                    double t = (double)currentStep / (double)totalMoveSteps;
+                    if (t > 1.0) t = 1.0;
 
-                        [strongSelf updateTouch:touch toPoint:endPoint inWindow:targetWindow phase:UITouchPhaseEnded preserveTap:NO];
+                    double eased = t * t * (3.0 - 2.0 * t);
+                    CGPoint nextPoint = CGPointMake(
+                        startPoint.x + (endPoint.x - startPoint.x) * eased,
+                        startPoint.y + (endPoint.y - startPoint.y) * eased
+                    );
 
-                        strongSelf.activeTouch = nil;
-                        strongSelf.activeTargetWindow = nil;
-                        strongSelf.isDragging = NO;
+                    [strongSelf updateTouch:touch toPoint:nextPoint inWindow:winNow phase:UITouchPhaseMoved preserveTap:NO];
+                    [strongSelf emitVisualPhase:AMVisualTouchPhaseDragMove point:nextPoint destinationPoint:endPoint];
 
-                        void (^cb)(BOOL) = strongSelf.pendingCompletion;
-                        strongSelf.pendingCompletion = nil;
-                        if (cb) {
-                            cb(YES);
-                        }
-                    });
-                }
+                    if (currentStep >= totalMoveSteps) {
+                        [strongSelf stopStepTimer];
+
+                        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(dropHold * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                            if (strongSelf.dragSessionToken != currentToken || !strongSelf.isDragging) return;
+
+                            [strongSelf updateTouch:touch toPoint:endPoint inWindow:winNow phase:UITouchPhaseEnded preserveTap:NO];
+                            [strongSelf emitVisualPhase:AMVisualTouchPhaseEnded point:endPoint destinationPoint:endPoint];
+
+                            strongSelf.activeTouch = nil;
+                            strongSelf.activeTargetWindow = nil;
+                            strongSelf.isDragging = NO;
+
+                            void (^cb)(BOOL) = strongSelf.pendingCompletion;
+                            strongSelf.pendingCompletion = nil;
+                            if (cb) {
+                                cb(YES);
+                            }
+                        });
+                    }
+                });
+
+                dispatch_resume(timer);
             });
+        };
 
-            dispatch_resume(timer);
-        });
+        [self emitVisualPhase:AMVisualTouchPhasePrepareDrag point:startPoint destinationPoint:endPoint];
+        if (leadIn > 0.005) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(leadIn * NSEC_PER_SEC)), dispatch_get_main_queue(), beginDrag);
+        } else {
+            beginDrag();
+        }
     };
 
     if ([NSThread isMainThread]) {
