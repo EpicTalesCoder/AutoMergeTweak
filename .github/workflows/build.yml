@@ -7,6 +7,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build .dylib & .deb (Theos macOS)
@@ -50,6 +53,7 @@ jobs:
           find .theos/obj -maxdepth 3 -name "AutoMerge.dylib" -print -exec cp -v {} build_output/ \;
           cp -v AutoMerge.plist build_output/
           cp -v packages/*.deb build_output/
+          (cd build_output && zip -r AutoMerge-iOS-Build.zip AutoMerge.dylib AutoMerge.plist *.deb)
           ls -lh build_output/
 
       - name: Upload Build Artifacts
@@ -58,3 +62,15 @@ jobs:
           name: AutoMerge-iOS-Build
           path: build_output/*
           if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          gh release create "$TAG" build_output/* \
+            --title "AutoMerge ${TAG} (${SHORT_SHA})" \
+            --notes "Tự động biên dịch từ commit ${GITHUB_SHA}. Tải trực tiếp file AutoMerge.dylib (cho Non-Jailbreak IPA) hoặc file .deb (cho Jailbreak)." \
+            --latest
