@@ -32,11 +32,11 @@ static UIImage * _Nullable AMCreateUIImageFromMetalBuffer(void *bytes,
                                                           MTLPixelFormat pixelFormat) {
     if (!bytes || width == 0 || height == 0) return nil;
 
-    CGBitmapInfo bitmapInfo = 0;
+    CGBitmapInfo bitmapInfo = (CGBitmapInfo)0;
     if (pixelFormat == MTLPixelFormatBGRA8Unorm || pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB) {
-        bitmapInfo = kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little;
+        bitmapInfo = (CGBitmapInfo)(kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
     } else if (pixelFormat == MTLPixelFormatRGBA8Unorm || pixelFormat == MTLPixelFormatRGBA8Unorm_sRGB) {
-        bitmapInfo = kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big;
+        bitmapInfo = (CGBitmapInfo)(kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
     } else {
         return nil;
     }
@@ -223,6 +223,7 @@ static void AMInstallMetalCommandBufferHookIfNeeded(id<MTLDevice> device) {
 }
 
 - (void)setFramebufferOnly:(BOOL)framebufferOnly {
+    (void)framebufferOnly;
     %orig(NO);
 }
 

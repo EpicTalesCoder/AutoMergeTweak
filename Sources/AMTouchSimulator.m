@@ -1,6 +1,7 @@
 #import "AMTouchSimulator.h"
 #import <dlfcn.h>
 #import <mach/mach_time.h>
+#include <stdbool.h>
 
 #ifdef __LP64__
 typedef double AMIOHIDFloat;

@@ -21,11 +21,16 @@ jobs:
           brew update
           brew install ldid fakeroot xz
 
-      - name: Install Theos
+      - name: Install Theos & Patched SDK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git clone --depth 1 --recursive https://github.com/theos/theos.git "$HOME/theos"
-          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
-          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+          export THEOS="$HOME/theos"
+          git clone --depth 1 --recursive https://github.com/theos/theos.git "$THEOS"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "$THEOS/bin" >> "$GITHUB_PATH"
+          "$THEOS/bin/install-sdk" latest || true
+          ls -la "$THEOS/sdks" || true
 
       - name: Verify Xcode iPhoneOS SDK
         run: |
@@ -37,8 +42,9 @@ jobs:
           make clean package FINALPACKAGE=1 messages=yes
           mkdir -p build_output
           find .theos/obj -maxdepth 3 -name "AutoMerge.dylib" -print -exec cp -v {} build_output/ \;
-          cp -v Tweak.plist build_output/
+          cp -v AutoMerge.plist build_output/
           cp -v packages/*.deb build_output/
+          ls -lh build_output/
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
