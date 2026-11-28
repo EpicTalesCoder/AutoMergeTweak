@@ -19,7 +19,7 @@ jobs:
       - name: Install Theos Dependencies
         run: |
           brew update
-          brew install ldid fakeroot xz
+          brew install ldid xz
 
       - name: Install Theos & Patched SDK
         env:
@@ -39,7 +39,13 @@ jobs:
 
       - name: Build .dylib and .deb Package
         run: |
-          make clean package FINALPACKAGE=1 messages=yes
+          set -o pipefail
+          if ! make clean package FINALPACKAGE=1 messages=yes 2>&1 | tee build.log; then
+            tail -n 10 build.log | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit 1
+          fi
           mkdir -p build_output
           find .theos/obj -maxdepth 3 -name "AutoMerge.dylib" -print -exec cp -v {} build_output/ \;
           cp -v AutoMerge.plist build_output/
