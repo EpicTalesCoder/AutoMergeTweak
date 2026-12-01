@@ -102,16 +102,49 @@ typedef struct {
     if (viewportSize.width <= 1.0 || viewportSize.height <= 1.0) {
         return CGRectZero;
     }
+    CGFloat scale = (self.cellAspectScale > 0.5 && self.cellAspectScale < 1.5) ? self.cellAspectScale : 1.0;
+
+    if (viewportSize.width > viewportSize.height) {
+        // Màn hình xoay ngang (Landscape): ưu tiên căn vừa chiều cao để không bị tràn đáy
+        CGFloat topRatio = MAX(0.06, MIN(0.25, self.boardRectRatios.origin.y * 0.55));
+        CGFloat y = viewportSize.height * topRatio;
+        CGFloat maxH = viewportSize.height * 0.80;
+        CGFloat baseCell = maxH / (CGFloat)kAMBoardRows;
+        CGFloat cellW = self.useSquareCells ? baseCell : ((viewportSize.width * 0.55) / (CGFloat)kAMBoardCols);
+        CGFloat cellH = baseCell * scale;
+        if (cellW * (CGFloat)kAMBoardCols > viewportSize.width * 0.92) {
+            CGFloat fit = (viewportSize.width * 0.92) / (cellW * (CGFloat)kAMBoardCols);
+            cellW *= fit;
+            cellH *= fit;
+        }
+        CGFloat w = cellW * (CGFloat)kAMBoardCols;
+        CGFloat h = cellH * (CGFloat)kAMBoardRows;
+        if (y + h > viewportSize.height * 0.98) {
+            h = MAX(9.0, viewportSize.height * 0.98 - y);
+        }
+        CGFloat x = (viewportSize.width - w) * 0.5;
+        return CGRectMake(x, y, w, h);
+    }
+
+    // Màn hình dọc (Portrait)
     CGFloat x = viewportSize.width * self.boardRectRatios.origin.x;
     CGFloat y = viewportSize.height * self.boardRectRatios.origin.y;
     CGFloat w = viewportSize.width * self.boardRectRatios.size.width;
     CGFloat h = 0.0;
     if (self.useSquareCells) {
         CGFloat cellW = w / (CGFloat)kAMBoardCols;
-        CGFloat scale = (self.cellAspectScale > 0.5 && self.cellAspectScale < 1.5) ? self.cellAspectScale : 1.0;
         h = cellW * (CGFloat)kAMBoardRows * scale;
     } else {
         h = viewportSize.height * self.boardRectRatios.size.height;
+    }
+    if (y + h > viewportSize.height * 0.99 && self.useSquareCells && h > 9.0) {
+        CGFloat maxAllowedH = viewportSize.height * 0.99 - y;
+        CGFloat ratio = maxAllowedH / h;
+        if (ratio > 0.4 && ratio < 1.0) {
+            w *= ratio;
+            h = maxAllowedH;
+            x = (viewportSize.width - w) * 0.5;
+        }
     }
     return CGRectMake(x, y, w, h);
 }

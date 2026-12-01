@@ -214,8 +214,27 @@ int main(void) {
         assert(fabs(spamPt.y - CGRectGetMidY(boltCell.rectInPoints)) < 0.05);
         printf("[QA-07] PASS: Travel Town amber/pale lightning bolt detected & 1:1 Spam Cell center verified\n");
 
+        // QA-08: Landscape orientation (896x414) keeps all 63 square cells inside bounds
+        CGSize vpLand = CGSizeMake(896, 414);
+        size_t lw = 1792, lh = 828;
+        uint8_t *lbuf = (uint8_t *)calloc(lw * lh, 4);
+        assert(lbuf != NULL);
+        FillRectRGBA(lbuf, lw, lh, CGRectMake(0, 0, lw, lh), 225, 205, 170);
+        CGImageRef imgLand = CreateImageFromRGBA(lbuf, lw, lh);
+        AMBoardScanResult *resLand = [analyzer analyzeCGImage:imgLand viewportSize:vpLand];
+        CGImageRelease(imgLand);
+        free(lbuf);
+        assert((NSInteger)resLand.cells.count == 63);
+        for (AMBoardCellInfo *c in resLand.cells) {
+            assert(c.rectInPoints.size.width > 10.0 && c.rectInPoints.size.height > 10.0);
+            assert(fabs(c.rectInPoints.size.width - c.rectInPoints.size.height) < 0.05);
+            assert(c.rectInPoints.origin.x >= 0.0 && CGRectGetMaxX(c.rectInPoints) <= vpLand.width + 0.1);
+            assert(c.rectInPoints.origin.y >= 0.0 && CGRectGetMaxY(c.rectInPoints) <= vpLand.height + 0.1);
+        }
+        printf("[QA-08] PASS: Landscape 896x414 keeps 63 1:1 square cells inside viewport\n");
+
         free(buf);
-        printf("ALL 7 QA SCENARIOS PASSED!\n");
+        printf("ALL 8 QA SCENARIOS PASSED!\n");
     }
     return 0;
 }

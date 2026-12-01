@@ -39,6 +39,12 @@
     if (self.analyzer) {
         return [self.analyzer boardRectForViewportSize:self.bounds.size];
     }
+    if (self.bounds.size.width > self.bounds.size.height) {
+        CGFloat y = self.bounds.size.height * MAX(0.06, MIN(0.25, self.boardRectRatios.origin.y * 0.55));
+        CGFloat ch = (self.bounds.size.height * 0.80) / (CGFloat)kAMBoardRows;
+        CGFloat bw = ch * (CGFloat)kAMBoardCols;
+        return CGRectMake((self.bounds.size.width - bw) * 0.5, y, bw, ch * (CGFloat)kAMBoardRows);
+    }
     CGFloat bw = self.bounds.size.width * self.boardRectRatios.size.width;
     CGFloat cellW = bw / (CGFloat)kAMBoardCols;
     return CGRectMake(
@@ -166,11 +172,21 @@
 @end
 
 @interface AMFloatingRootViewController : UIViewController
+@property (nonatomic, copy, nullable) void (^onLayoutChange)(void);
 @end
 
 @implementation AMFloatingRootViewController
 - (BOOL)prefersStatusBarHidden {
     return YES;
+}
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskAll;
+}
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    if (self.onLayoutChange) {
+        self.onLayoutChange();
+    }
 }
 @end
 
@@ -284,6 +300,11 @@
 
     AMFloatingRootViewController *vc = [[AMFloatingRootViewController alloc] init];
     vc.view.backgroundColor = [UIColor clearColor];
+    __weak typeof(self) weakSelf = self;
+    vc.onLayoutChange = ^{
+        __strong typeof(weakSelf) strongSelf = weakSelf;
+        [strongSelf handleViewportLayoutChange];
+    };
     window.rootViewController = vc;
     window.hidden = NO;
 
@@ -292,6 +313,34 @@
 
     [self buildUI];
     [self refreshAppearance];
+}
+
+- (void)handleViewportLayoutChange {
+    if (!self.rootCanvas || !self.floatingContainer) return;
+    CGRect bounds = self.rootCanvas.bounds;
+    if (bounds.size.width < 20.0 || bounds.size.height < 20.0) return;
+
+    UIEdgeInsets safe = UIEdgeInsetsZero;
+    if (@available(iOS 11.0, *)) {
+        safe = self.rootCanvas.safeAreaInsets;
+    }
+
+    CGFloat halfW = self.floatingContainer.bounds.size.width * 0.5;
+    CGFloat halfH = self.floatingContainer.bounds.size.height * 0.5;
+    CGPoint center = self.floatingContainer.center;
+    center.x = MAX(safe.left + halfW + 4.0, MIN(center.x, bounds.size.width - safe.right - halfW - 4.0));
+    center.y = MAX(safe.top + halfH + 4.0, MIN(center.y, bounds.size.height - safe.bottom - halfH - 4.0));
+    self.floatingContainer.center = center;
+
+    if (self.pawDragTrailLayer) {
+        self.pawDragTrailLayer.frame = bounds;
+    }
+    if (self.panelExpanded) {
+        [self repositionPanelNearFloatingButton];
+    }
+    if (self.gridOverlayView) {
+        [self.gridOverlayView setNeedsDisplay];
+    }
 }
 
 - (void)buildUI {
